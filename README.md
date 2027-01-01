@@ -365,15 +365,15 @@ export JAVA_HOME=$HOME/tools/jdk17 ANDROID_HOME=$HOME/tools/sdk ANDROID_SDK_ROOT
 8. **24 小时唤醒**：真实本地 KWS（`VoiceInput` 的 Sherpa-ONNX `KeywordSpotter`）由 `JarvisService` 前台服务持续监听；`WakeGate` 1500 ms 冷却降低重复误唤醒；`BootReceiver` 处理开机/更新后自启；`KeepAlive` + `RestartReceiver` 在划掉任务或意外销毁后尝试重启（用户关闭后不再重启）。
 9. **离线大模型与中文快捷指令**：设置页可选 1.5B / 3B / 7B（Qwen2.5 Q4_K_M）；中文短句走 `ChineseFastCommands` 本地毫秒级执行。详见 `docs/PHASE3_PHASE4.md`。
 
-### 离线下载大小（真实约值）
+### 离线下载大小（估算）
 
-| 配置 | 约占用 |
+| 配置 | 估算占用 |
 |---|---|
-| APK + 唤醒 + 英文/中文离线识别 + Kokoro + 1.5B | 约 1.45 GiB |
-| 改选 3B 离线大模型 | 约 2.37 GiB |
-| 改选 7B 离线大模型（目标 3–8.5 GB 内） | 约 4.77 GiB |
+| APK + 唤醒 + 英文/中文离线识别 + Kokoro + 1.5B | 约 1.45 GiB（估算） |
+| 改选 3B 离线大模型 | 约 2.37 GiB（估算） |
+| 改选 7B 离线大模型（目标 3–8.5 GB 内） | 约 4.77 GiB（估算） |
 
-三档大模型 GGUF 字节数来自 Hugging Face 响应头；其余为应用内标注与构建产物估算，详见 `docs/PHASE3_PHASE4.md`。
+**只有三档离线大模型 GGUF 的字节数来自 Hugging Face HTTP 响应头核对**；ASR、唤醒、Kokoro 和 APK 的大小全部是估算（来自应用内标注或构建产物），未做真实下载/安装实测。详见 `docs/PHASE3_PHASE4.md`。
 
 ### 仍需真机验证的 ColorOS 权限项
 
