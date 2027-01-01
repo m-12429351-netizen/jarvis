@@ -22,15 +22,15 @@ data class ProviderPreset(
 )
 
 val PROVIDERS = listOf(
-    ProviderPreset("anthropic", "Claude (Anthropic)", ApiKind.ANTHROPIC, "https://api.anthropic.com", "claude-opus-5-5", true),
-    ProviderPreset("openai", "OpenAI", ApiKind.OPENAI_COMPATIBLE, "https://api.openai.com/v1", "gpt-5", true),
-    ProviderPreset("lmstudio", "LM Studio (local)", ApiKind.OPENAI_COMPATIBLE, "https://192.168.1.100:1234/v1", "local-model", false),
-    ProviderPreset("ollama", "Ollama (local)", ApiKind.OPENAI_COMPATIBLE, "https://192.168.1.100:11434/v1", "qwen2.5:14b", false),
-    ProviderPreset("openrouter", "OpenRouter", ApiKind.OPENAI_COMPATIBLE, "https://openrouter.ai/api/v1", "anthropic/claude-opus-5-5", true),
+ ProviderPreset("anthropic", "Claude (Anthropic)", ApiKind.ANTHROPIC, "https://api.anthropic.com", "claude-opus-5-5", true),
+ ProviderPreset("openai", "OpenAI", ApiKind.OPENAI_COMPATIBLE, "https://api.openai.com/v1", "gpt-5", true),
+ ProviderPreset("lmstudio", "LM Studio (local)", ApiKind.OPENAI_COMPATIBLE, "https://192.168.1.100:1234/v1", "local-model", false),
+ ProviderPreset("ollama", "Ollama (local)", ApiKind.OPENAI_COMPATIBLE, "https://192.168.1.100:11434/v1", "qwen2.5:14b", false),
+ ProviderPreset("openrouter", "OpenRouter", ApiKind.OPENAI_COMPATIBLE, "https://openrouter.ai/api/v1", "anthropic/claude-opus-5-5", true),
     // "auto": Jarvis picks the newest supported Gemini model for the key (see GeminiModels); a model ID can still be typed.
-    ProviderPreset("gemini", "Google Gemini", ApiKind.OPENAI_COMPATIBLE, "https://generativelanguage.googleapis.com/v1beta/openai", "auto", true),
-    ProviderPreset("groq", "Groq", ApiKind.OPENAI_COMPATIBLE, "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", true),
-    ProviderPreset("custom", "Custom (OpenAI-compatible)", ApiKind.OPENAI_COMPATIBLE, "https://localhost:8080/v1", "", false),
+ ProviderPreset("gemini", "Google Gemini", ApiKind.OPENAI_COMPATIBLE, "https://generativelanguage.googleapis.com/v1beta/openai", "auto", true),
+ ProviderPreset("groq", "Groq", ApiKind.OPENAI_COMPATIBLE, "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", true),
+ ProviderPreset("custom", "Custom (OpenAI-compatible)", ApiKind.OPENAI_COMPATIBLE, "https://localhost:8080/v1", "", false),
 )
 
 /** A model the user has saved. Several can exist; one is primary, the rest are fallbacks in order. */
@@ -236,31 +236,31 @@ class Settings(context: Context) {
         val preset = CLOUD_VOICES.first { it.id == id }
         return CloudVoiceConfig(
             id = id,
-            apiKey = prefs.getString("tts_${id}_key", "")!!.ifEmpty {
+ apiKey = prefs.getString("tts_${id}_key", "")!!.ifEmpty {
                 when (id) {
                     "openai" -> keyFromModels("openai")
                     "gemini" -> keyFromModels("gemini")
                     else -> ""
                 }
             },
-            model = prefs.getString("tts_${id}_model", "")!!.ifEmpty { preset.defaultModel },
-            voice = prefs.getString("tts_${id}_voice", null) ?: preset.defaultVoice,
-            baseUrl = if (preset.editableUrl) prefs.getString("tts_${id}_url", "")!!.ifEmpty { preset.defaultBaseUrl } else preset.defaultBaseUrl,
+ model = prefs.getString("tts_${id}_model", "")!!.ifEmpty { preset.defaultModel },
+ voice = prefs.getString("tts_${id}_voice", null) ?: preset.defaultVoice,
+ baseUrl = if (preset.editableUrl) prefs.getString("tts_${id}_url", "")!!.ifEmpty { preset.defaultBaseUrl } else preset.defaultBaseUrl,
         )
     }
 
     fun saveCloudVoice(c: CloudVoiceConfig) {
         prefs.edit()
-            .putString("tts_${c.id}_key", c.apiKey.trim())
-            .putString("tts_${c.id}_model", c.model.trim())
-            .putString("tts_${c.id}_voice", c.voice.trim())
-            .putString("tts_${c.id}_url", c.baseUrl.trim().trimEnd('/'))
+ .putString("tts_${c.id}_key", c.apiKey.trim())
+ .putString("tts_${c.id}_model", c.model.trim())
+ .putString("tts_${c.id}_voice", c.voice.trim())
+ .putString("tts_${c.id}_url", c.baseUrl.trim().trimEnd('/'))
             .apply()
     }
 
     /** Re-use the key of an OpenAI or Gemini model the user already added, so they don't have to paste it twice. */
     private fun keyFromModels(provider: String): String =
-        modelsInOrder().filter { it.providerId == provider }.firstNotNullOfOrNull { it.toConfig().apiKey.ifBlank { null } }.orEmpty()
+ modelsInOrder().filter { it.providerId == provider }.firstNotNullOfOrNull { it.toConfig().apiKey.ifBlank { null } }.orEmpty()
 
     // ---- Conversation ----
 
@@ -281,10 +281,10 @@ class Settings(context: Context) {
         get() = AiMode.parse(prefs.getString("ai_mode", null))
         set(v) = prefs.edit().putString("ai_mode", v.name).apply()
 
-    /** "en" = offline English recognizer; "hi" = Google recognizer in Hindi (also understands Hinglish). */
+    /** "en" = offline English recognizer; "hi" = Google recognizer in Hindi (also understands Hinglish); "zh" = Android zh-CN speech recognition with system Chinese TTS. */
     var speechLanguage: String
         get() = prefs.getString("speech_lang", "en") ?: "en"
-        set(v) = prefs.edit().putString("speech_lang", if (v == "hi") "hi" else "en").apply()
+        set(v) = prefs.edit().putString("speech_lang", when (v) { "hi", "zh" -> v; else -> "en" }).apply()
 
     /** Ask before placing calls or sending messages. */
     var confirmSensitive: Boolean
