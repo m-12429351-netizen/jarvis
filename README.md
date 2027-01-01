@@ -313,6 +313,53 @@ The voice and speech models aren't included in this repository. The app download
 
 *Jarvis is an independent project. It is not affiliated with or endorsed by Marvel, Disney, Anthropic, OpenAI or Google.*
 
+## Jarvis 本地 + OPPO 无感助手（`server/` 与 `android-oppo/`）
+
+本地命令服务 `server/jarvis_hub.py`（Python 3.10+，只用标准库）和 OPPO ColorOS 轻量安卓壳核心源码 `android-oppo/`。
+
+### 启动命令
+
+```bash
+python3 server/jarvis_hub.py
+```
+
+默认监听 `http://0.0.0.0:8765/command`。环境变量：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `JARVIS_HOST` | `0.0.0.0` | 监听地址 |
+| `JARVIS_PORT` | `8765` | 监听端口 |
+
+请求：`POST /command`，JSON 字段 `text`、`source`（`phone` / `desktop`）、`trigger`（`wake_word` / `power_button` / `cli`，缺省为 `phone`）、`target_button`。
+返回：`ok`、`needs_confirm`、`silent`、`haptic_ms`、`reply`、`actions`。
+
+L1 静默直达整句匹配（打开 Spotify、暂停/播放、下一首/切歌、上一首、静音/取消静音、音量调到 0–100），成功时 `silent: true`、`reply: ""`、`haptic_ms: 30`。L3 危险按钮（发送 / send / 支付 / pay / 付款 / 转账 / 删除 / delete / 移除 / 清空 / 注销 / 提交订单）在点击前拦截，返回 `needs_confirm: true`、`haptic_ms: 60`。完整规则见 `server/jarvis_hub.py` 和 `android-oppo/src/main/java/com/local/jarvis/JarvisPolicy.kt`。
+
+### 测试
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+### OPPO ColorOS 隐身与双触发设置清单
+
+1. **默认数字助理（长按电源键）**：`设置 → 应用 → 默认应用 → 数字助理应用`，选择 Jarvis（`JarvisVoiceInteractionService`）。
+2. **麦克风权限**：在 `设置 → 应用 → Jarvis → 权限` 允许 `RECORD_AUDIO`（Android 13+ 同时允许通知，用于前台服务）。
+3. **悬浮细线权限**：允许 `SYSTEM_ALERT_WINDOW`（显示应用上层），否则收音时顶部 2dp 细线不会出现。
+4. **无障碍服务**：开启 Jarvis 无障碍服务，并允许后台运行时保持开启；掉线时触发会双短震并打开无障碍设置页。
+5. **静默通知通道**：`设置 → 通知与状态栏 → Jarvis → 语音唤醒通道` 设为静默，关闭状态栏图标、锁屏显示和桌面角标。
+6. **后台保活**：开启自启动、允许后台高耗电，并在多任务界面给 Jarvis 卡片加锁。
+7. **语音唤醒**：`JarvisWakeWordService` 是 `foregroundServiceType="microphone"` 的前台服务；当前默认 `UnavailableWakeWordEngine` 不监听，需要接入真实本地唤醒引擎（如 Sherpa-ONNX 或 Porcupine）。
+8. **防重入**：长按电源键和语音唤醒都经过 `JarvisSessionScheduler` 的原子锁，同一个会话不会被重复触发。
+
+### 仍需真机验证的 ColorOS 权限项
+
+- 锁屏时长按电源键是否拉起 Jarvis 数字助理，以及锁屏下麦克风/无障碍权限是否可用。
+- 后台喊 “Jarvis” 在 ColorOS 省电策略下能否长期保活，以及重新插拔麦克风后能否恢复监听。
+- `SYSTEM_ALERT_WINDOW` 2dp 细线在 ColorOS 上是否显示且不拦截触摸。
+- 无障碍服务在后台被杀后能否自动恢复；掉线时的双短震和跳转设置页是否正常。
+- 静默通知通道是否真的没有状态栏图标、角标和锁屏显示。
+
 ## License
 
 Copyright (C) 2026 Mohammad Joud Julius.
