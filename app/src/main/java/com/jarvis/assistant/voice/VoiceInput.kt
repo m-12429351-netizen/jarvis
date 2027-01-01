@@ -61,6 +61,21 @@ object SpeechModelZh {
     fun isInstalled(context: Context) = KEEP_FILES.all { File(dir(context), it).exists() }
 }
 
+/** Which recognizer a language should use. Chinese without its offline model must never be reported as offline. */
+object SpeechRouting {
+    enum class Route { OFFLINE_EN, OFFLINE_ZH, ONLINE, OFFLINE_MISSING_ZH }
+
+    fun route(language: String, enInstalled: Boolean, zhInstalled: Boolean, offlineOnly: Boolean): Route = when {
+        language == "zh" && zhInstalled -> Route.OFFLINE_ZH
+        language == "zh" && offlineOnly -> Route.OFFLINE_MISSING_ZH
+        language == "zh" -> Route.ONLINE
+        language == "en" && enInstalled -> Route.OFFLINE_EN
+        else -> Route.ONLINE
+    }
+
+    fun usesOffline(route: Route): Boolean = route == Route.OFFLINE_EN || route == Route.OFFLINE_ZH
+}
+
 /**
  * Owns the microphone. Listens for the wake word, then transcribes the command from the same
  * audio stream, so nothing is lost between "Hey Jarvis" and what follows. Everything runs on
@@ -610,8 +625,15 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         private val CONTINUES = setOf("and", "then", "also", "plus", "but", "after", "before", "so", "to", "for", "with",
             "the", "a", "an", "of", "in", "on", "into", "aur", "phir", "fir", "uske", "baad", "ke")
 
+        /** Chinese fragments after which the sentence is not finished ("... and then", "... and"). */
+        private val CONTINUES_ZH = setOf("然后", "还有", "以及", "和", "与", "并", "而且", "还有就是", "接下来")
+
         /** True when [text] stops in the middle of a sentence, so more is coming. */
-        fun endsMidSentence(text: String): Boolean = words(text).lastOrNull() in CONTINUES
+        fun endsMidSentence(text: String): Boolean {
+            val t = text.trim().trimEnd('。', '！', '？', '.', '!', '?', ',')
+            if (CONTINUES_ZH.any { t.endsWith(it) }) return true
+            return words(text).lastOrNull() in CONTINUES
+        }
 
         /**
          * How long the user must have been quiet before [text] is complete: longer when it ends mid-sentence. Short
@@ -651,6 +673,9 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
 
         /** Whether [heard] is someone talking over Jarvis, rather than Jarvis hearing itself say [spoken]. */
         fun isBargeIn(heard: String, spoken: Set<String>): Boolean {
+            if (isStopCommand(heard)) return true
+            val compact = words(heard).joinToString("")
+            if (ZH_STOP_COMMANDS.any { compact.startsWith(it) }) return true
             val foreign = words(heard).filter { w -> !isEcho(w, spoken) }
             if (foreign.any { it in STOP_WORDS }) return true
             return foreign.count { it.length >= 2 } >= 3
@@ -687,6 +712,8 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         private fun stripChineseWake(text: String): String {
             for (word in ZH_WAKE_WORDS) {
                 if (text.startsWith(word)) return text.removePrefix(word).trimStart(',', '.', '!', '?', '，', '。', '！', '？', ' ')
+                val idx = text.indexOf(word)
+                if (idx in 1..3) return text.substring(idx + word.length).trimStart(',', '.', '!', '?', '，', '。', '！', '？', ' ')
             }
             return text
         }
