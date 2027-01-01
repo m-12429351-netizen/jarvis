@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="routines">例程</string>
+    <string name="routine_create">创建自己的例程</string>
+    <string name="routine_edit">编辑例程</string>
+    <string name="routine_edit_named">编辑 %1$s</string>
+    <string name="routine_run">运行</string>
+    <string name="routine_run_named">运行 %1$s</string>
+    <string name="routine_name">例程名称</string>
+    <string name="routine_add">添加操作</string>
+    <string name="routine_add_notes">添加你的笔记应用</string>
+    <string name="routine_preview">预览并保存</string>
+    <string name="routine_name_needed">输入一个可以对 Jarvis 说出的名称。</string>
+    <string name="routine_steps_needed">至少添加一个操作。</string>
+    <string name="routine_duplicate">已有另一个例程使用这个名称。</string>
+    <string name="routine_step_row">%1$d. %2$s</string>
+    <string name="routine_delete_ask">删除例程“%1$s”？</string>
+    <string name="routine_change">更改操作</string>
+    <string name="routine_up">上移</string>
+    <string name="routine_down">下移</string>
+    <string name="routine_remove">移除步骤</string>
+    <string name="routine_action">选择操作</string>
+    <string name="routine_volume">媒体音量（%）</string>
+    <string name="routine_timer">计时（分钟）</string>
+    <string name="routine_app">打开应用</string>
+    <string name="routine_volume_value">把媒体音量设为 %1$d%%</string>
+    <string name="routine_timer_value">开始 %1$d 分钟的计时</string>
+    <string name="routine_app_value">打开 %1$s</string>
+    <string name="routine_range">请输入 %1$d 到 %2$d 之间的数字。</string>
+    <string name="routine_no_apps">没有可打开的应用。</string>
+    <string name="routine_app_missing">所选应用已不在这部手机上。</string>
+    <string name="routine_stopped">例程已停止。</string>
+    <string name="routine_progress">第 %1$d 步，共 %2$d 步。%3$s。</string>
+    <string name="routine_failed">%1$s %2$s</string>
+    <string name="routine_continue_hint">说或输入“继续例程”可跳过这一步并执行剩下的步骤，或者说“取消”来停止。</string>
+    <string name="routine_done">已完成 %1$s。</string>
+    <plurals name="routine_partial">
+        <item quantity="other">已完成 %1$s。跳过了 %2$d 个步骤。</item>
+    </plurals>
+    <string name="routine_busy">另一个任务仍在使用屏幕。请稍后再试这个例程。</string>
+    <string name="routine_not_paused">没有已暂停的例程可继续。</string>
+    <string name="routine_not_found">我找不到这个例程。请在主页 → 例程中检查它的名称。</string>
+    <string name="routine_voice_hint">说出例程名称，或在主页输入。</string>
+    <string name="routine_volume_failed">Android 无法设置请求的媒体音量。</string>
+</resources>

@@ -21,9 +21,20 @@ class CommandListener(private val context: Context) {
      * [language] is a BCP-47 tag such as "hi-IN". Google's Hindi recognizer also understands Hinglish (English words
      * inside Hindi sentences) and may answer in Devanagari or Roman letters; the command router accepts both.
      */
-    fun listen(language: String?, onResult: (String?) -> Unit) {
+    fun listen(language: String?, onResult: (String?) -> Unit) = listen(language, onResult, null)
+
+    /**
+     * [language] is a BCP-47 tag such as "hi-IN". Google's Hindi recognizer also understands Hinglish (English words
+     * inside Hindi sentences) and may answer in Devanagari or Roman letters; the command router accepts both.
+     * [onLanguageUnsupported] runs when the recognizer reports that it has no support for [language] (for example
+     * Chinese on a phone without a zh-CN recognizer), before [onResult] gets null.
+     */
+    fun listen(language: String?, onResult: (String?) -> Unit, onLanguageUnsupported: ((Int) -> Unit)?) {
         cancel()
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) { onResult(null); return }
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            if (language != null) onLanguageUnsupported?.invoke(-1)
+            onResult(null); return
+        }
         val r = SpeechRecognizer.createSpeechRecognizer(context)
         recognizer = r
         var delivered = false
@@ -44,7 +55,14 @@ class CommandListener(private val context: Context) {
                     },
                 )
             }
-            override fun onError(error: Int) = deliver(null)
+            override fun onError(error: Int) {
+                // ERROR_LANGUAGE_UNAVAILABLE (12) and ERROR_LANGUAGE_NOT_SUPPORTED (13): the phone cannot listen in
+                // the selected language. Report it instead of pretending the user said nothing.
+                if (error == ERROR_LANGUAGE_UNAVAILABLE || error == ERROR_LANGUAGE_NOT_SUPPORTED) {
+                    onLanguageUnsupported?.invoke(error)
+                }
+                deliver(null)
+            }
             override fun onReadyForSpeech(params: Bundle?) = Unit
             override fun onBeginningOfSpeech() = Unit
             override fun onRmsChanged(rmsdB: Float) = Unit
@@ -69,5 +87,10 @@ class CommandListener(private val context: Context) {
     fun cancel() {
         recognizer?.destroy()
         recognizer = null
+    }
+
+    companion object {
+        const val ERROR_LANGUAGE_UNAVAILABLE = 12
+        const val ERROR_LANGUAGE_NOT_SUPPORTED = 13
     }
 }

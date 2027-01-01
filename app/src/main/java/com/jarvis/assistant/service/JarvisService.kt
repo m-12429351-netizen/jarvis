@@ -93,6 +93,8 @@ class JarvisService : Service() {
     private lateinit var voice: VoiceInput
     /** Fallback when the offline speech model isn't downloaded. */
     private lateinit var google: CommandListener
+    /** Set when the phone's recognizer does not support the selected speech language (for example zh-CN). */
+    private var googleListenError: String? = null
 
     // The assistant's brain. Created on first use so starting the service stays cheap.
     private val memoryStore by lazy { MemoryStore.get(this) }
@@ -135,11 +137,23 @@ class JarvisService : Service() {
             override var lastDate: String?
                 get() = settings.lastGreetingDate
                 set(v) { settings.lastGreetingDate = v }
-        })
+        }, language = { settings.speechLanguage })
     }
-    private val acks = Persona.AckPicker()
+    private val acks = Persona.AckPicker(language = { settings.speechLanguage })
     private var pendingAck: Runnable? = null
     private val fastActions by lazy { FastActionExecutor(this, settings) { runCatching { memoryStore }.getOrNull() } }
+
+    /** True when Jarvis listens and speaks Simplified Chinese. */
+    private val chinese get() = ReplyLanguage.isChinese(settings.speechLanguage)
+
+    /** The English reply, or its Chinese version in Chinese mode. */
+    private fun t(en: String, zh: String): String = if (chinese) zh else en
+
+    /** What "Cancelled." is in the current language; the same text [cancelForeground] returns. */
+    private fun cancelledReply(): String = t("Cancelled.", "已取消。")
+
+    /** Shown while the phone is locked; the user can unlock to continue. */
+    private fun unlockPrompt(): String = t("Please unlock your phone to continue.", "请解锁手机后继续。")
     private val trace = LatencyTrace({ SystemClock.elapsedRealtime() }) { Log.i("JarvisLatency", it) }
 
     /** An app name that could not be opened, and when. If the user repeats the command with the right name soon after, the old phrase is learned. */
@@ -343,7 +357,7 @@ class JarvisService : Service() {
      * "I didn't catch that"); answers that may hold private details wait for an unlock.
      */
     private fun say(text: String, interruptible: Boolean = false, public: Boolean = false, then: () -> Unit = {}) {
-        if (locked && !public && text != UNLOCK_PROMPT) { main.post(then); return }
+        if (locked && !public && text != unlockPrompt()) { main.post(then); return }
         val id = ++speechId
         val bargeIn = interruptible && settings.interruptByTalking && voice.canTranscribe && voice.isListening
         if (bargeIn) voice.listenWhileSpeaking(text) { stop -> onBargeIn(stop) } else voice.muted = true
@@ -353,7 +367,13 @@ class JarvisService : Service() {
             main.postDelayed({ voice.muted = false; then() }, if (bargeIn) 0L else 150L)
         }
         island { it.speaking(text) { speaker.level() } }
-        speaker.speak(text) { if (id == speechId) finishSpeech() }
+        speaker.speak(text) {
+            if (id == speechId) {
+                // A missing voice (for example no Chinese text-to-speech on the phone) must show a clear error.
+                if (speaker.playbackFailed) speaker.lastError?.let { update(it) }
+                finishSpeech()
+            }
+        }
     }
 
     private fun finishSpeech() {
@@ -452,14 +472,20 @@ class JarvisService : Service() {
             voice.stop() // Google's recognizer needs the microphone
             val heard: (String?) -> Unit = { text -> onHeard(text, followUp) }
             val listenOnline = {
-                if (!locked && settings.aiMode != AiMode.OFFLINE) google.listen(googleLanguage(), heard) else heard(null)
+                googleListenError = null
+                if (!locked && settings.aiMode != AiMode.OFFLINE) {
+                    google.listen(googleLanguage(), heard) {
+                        if (ReplyLanguage.isChinese(settings.speechLanguage)) googleListenError = getString(R.string.zh_recognizer_missing)
+                    }
+                } else heard(null)
             }
             if (followUp) listenOnline() else say(wakePrompt(), then = listenOnline)
         }
     }
 
     /** What Jarvis says when woken and the user has not started speaking: the day's first greeting, otherwise "Yes?". */
-    private fun wakePrompt(): String = greeting.takeGreeting() ?: "Yes?"
+    private fun wakePrompt(): String = greeting.takeGreeting()
+        ?: if (ReplyLanguage.isChinese(settings.speechLanguage)) "在，请说。" else "Yes?"
 
     /** Offline English recognition, unless the user chose Hindi/Hinglish (then Google's recognizer is used). */
     private val useOfflineAsr get() = voice.canTranscribe && settings.speechLanguage == "en"
@@ -483,8 +509,16 @@ class JarvisService : Service() {
             }
             text.isNullOrBlank() -> {
                 state = State.IDLE
-                update("Didn't catch that")
-                say("Sorry, I didn't catch that.", interruptible = true, public = true) { island { it.hide() }; resumeListening() }
+                val error = googleListenError
+                googleListenError = null
+                if (error != null) {
+                    update(error)
+                    say(error, interruptible = true, public = true) { island { it.hide() }; resumeListening() }
+                } else {
+                    update("Didn't catch that")
+                    val miss = if (ReplyLanguage.isChinese(settings.speechLanguage)) "抱歉，我没有听清。" else "Sorry, I didn't catch that."
+                    say(miss, interruptible = true, public = true) { island { it.hide() }; resumeListening() }
+                }
             }
             VoiceInput.isStopCommand(text) -> {
                 val said = cancelForeground()
@@ -492,8 +526,8 @@ class JarvisService : Service() {
                 heldDelivery = null
                 state = State.IDLE
                 island { it.hide() }
-                update(said ?: "Okay")
-                if (said != null && said != "Cancelled.") say(said, interruptible = true, public = true) { resumeListening() } else resumeListening()
+                update(said ?: t("Okay", "好的"))
+                if (said != null && said != cancelledReply()) say(said, interruptible = true, public = true) { resumeListening() } else resumeListening()
             }
             else -> runTask(text)
         }
@@ -522,7 +556,7 @@ class JarvisService : Service() {
         fun note(error: String) { if (lastError.isEmpty()) lastError = error }
         for ((index, profile) in models.withIndex()) {
             if (isStale(id)) {
-                return AgentResult(false, "Cancelled.")
+                return AgentResult(false, cancelledReply())
             }
 
             val config = profile.toConfig()
@@ -546,7 +580,7 @@ class JarvisService : Service() {
                 }
 
                 // Notes the user asked Jarvis to keep go in the message, not the system prompt, so the system prompt stays cacheable.
-                if (locked || isStale(id)) return AgentResult(false, UNLOCK_PROMPT)
+                if (locked || isStale(id)) return AgentResult(false, unlockPrompt())
                 val memory = aiRouter.memoryContext(task, profile)
                 val message = if (memory.isEmpty()) task else "$memory\n\n$task"
 
@@ -567,7 +601,7 @@ class JarvisService : Service() {
                 streamerFor = streamer?.let { id to it }
                 history.step(id, "Requested an answer from ${profile.name}.")
                 val turn = try {
-                    if (locked || isStale(id) || (settings.aiMode == AiMode.OFFLINE && profile.runtimeClient == null)) return AgentResult(false, "Task stopped.")
+                    if (locked || isStale(id) || (settings.aiMode == AiMode.OFFLINE && profile.runtimeClient == null)) return AgentResult(false, t("Task stopped.", "任务已停止。"))
                     session.send(message, emptyList()) { delta -> streamer?.onDelta(delta) }
                 } finally {
                     if (activeSession === session) activeSession = null
@@ -590,7 +624,7 @@ class JarvisService : Service() {
             } catch (e: Throwable) {
                 history.step(id, "The model request failed.")
                 if (isStale(id)) {
-                    return AgentResult(false, "Okay, I stopped.")
+                    return AgentResult(false, t("Okay, I stopped.", "好的，已停止。"))
                 }
                 dropStreamer()
                 aiRouter.report(profile, false)
@@ -653,7 +687,7 @@ class JarvisService : Service() {
         activeSession?.cancel()
         activeSession = null
         cancelAck()
-        return outcome?.message() ?: getString(R.string.routine_stopped).takeIf { wasPaused }
+        return outcome?.message(settings.speechLanguage) ?: getString(R.string.routine_stopped).takeIf { wasPaused }
     }
 
     private fun typeOf(c: FastCommand) = when (c) {
@@ -687,14 +721,14 @@ class JarvisService : Service() {
         interruptedWork = false
         heldDelivery = null
         if (then != null) {
-            if (said != null && said != "Cancelled.") pendingNote = said
+            if (said != null && said != cancelledReply()) pendingNote = said
             runTask(then)
             return
         }
         state = State.IDLE
         island { it.hide() }
-        update(said ?: "Nothing to cancel")
-        say(said ?: "There's nothing running.", interruptible = true) { resumeListening() }
+        update(said ?: t("Nothing to cancel", "没有可取消的任务"))
+        say(said ?: t("There's nothing running.", "现在没有正在运行的任务。"), interruptible = true) { resumeListening() }
     }
 
     /** "Put that in the background (and open WhatsApp)". Only a spoken-answer task can; a screen task needs the screen. */
@@ -712,9 +746,10 @@ class JarvisService : Service() {
             !moved && fg != null && then != null -> handleCancel(then) // a screen task cannot wait in the background: the new command replaces it
             else -> {
                 val msg = when {
-                    fg == null -> "Nothing is running."
-                    moved -> "Okay, I'll keep working on it in the background."
-                    else -> "That task is using the screen, so it can't run in the background. Say cancel to stop it."
+                    fg == null -> t("Nothing is running.", "现在没有正在运行的任务。")
+                    moved -> t("Okay, I'll keep working on it in the background.", "好的，我会在后台继续处理。")
+                    else -> t("That task is using the screen, so it can't run in the background. Say cancel to stop it.",
+                        "那个任务正在使用屏幕，不能在后台运行。说“取消”可以停止它。")
                 }
                 if (moved || fg == null) { state = State.IDLE; island { it.hide() } }
                 else { state = State.WORKING; island { it.working(fg?.text ?: "") } }
@@ -845,11 +880,12 @@ class JarvisService : Service() {
         if (memoryIntent != null || fast != null) {
             trace.mark("routed")
             worker.execute {
-                val busy = FastActionExecutor.Result(true, false, "I'm still finishing the previous task. Please try again in a moment.")
+                val busy = FastActionExecutor.Result(true, false, t("I'm still finishing the previous task. Please try again in a moment.",
+                    "我还在完成上一个任务。请稍后再试。"))
                 val outcome = try {
                     if (memoryIntent != null) {
                         if (!waitForUnlock(id)) {
-                            main.post { deliver(task, id, AgentResult(false, UNLOCK_PROMPT), false, "instant") }
+                            main.post { deliver(task, id, AgentResult(false, unlockPrompt()), false, "instant") }
                             return@execute
                         }
                         fastActions.handleMemory(memoryIntent).also {
@@ -859,13 +895,13 @@ class JarvisService : Service() {
                         withUi(type == TaskType.PHONE, busy) {
                             val command = requireNotNull(fast)
                             val requiresUnlock = needsUnlock(command)
-                            if ((requiresUnlock && !waitForUnlock(id)) || destroyed || isStale(id)) return@withUi FastActionExecutor.Result(true, false, UNLOCK_PROMPT)
+                            if ((requiresUnlock && !waitForUnlock(id)) || destroyed || isStale(id)) return@withUi FastActionExecutor.Result(true, false, unlockPrompt())
                             fastActions.execute(command, canAct = { !destroyed && !isStale(id) && (!requiresUnlock || !locked) }, recordStep = { history.step(id, it) }) { question -> hostFor(id).ask(question) }
                         }
                     }
                 } catch (e: Throwable) {
                     Log.e(TAG, "instant action failed", e)
-                    FastActionExecutor.Result(true, false, "Something went wrong.")
+                    FastActionExecutor.Result(true, false, t("Something went wrong.", "出了点问题。"))
                 }
                 trace.mark("acted")
                 if (outcome.irreversible) board.markIrreversible(id)
@@ -894,7 +930,7 @@ class JarvisService : Service() {
                     Thread.currentThread().interrupt()
                     false
                 }
-                if (!unlocked) return@withUi RoutineRun.Result(false, UNLOCK_PROMPT)
+                if (!unlocked) return@withUi RoutineRun.Result(false, unlockPrompt())
                 if (run == null) return@withUi RoutineRun.Result(false, getString(
                     if (resuming) R.string.routine_not_paused else R.string.routine_not_found))
                 run.execute(this, { !host.isCancelled }) { step, progress ->
@@ -931,7 +967,7 @@ class JarvisService : Service() {
         if (outcome.how !in setOf("exact", "builtin", "learned", "prefix")) return outcome.message
         if (!AppMatcher.similar(failed.first, entry.label)) return outcome.message
         fastActions.learnAlias(failed.first, entry)
-        return "${outcome.message} I'll remember that \"${failed.first}\" means ${entry.label}."
+        return outcome.message + t(" I'll remember that \"${failed.first}\" means ${entry.label}.", "我会记住“${failed.first}”是指 ${entry.label}。")
     }
 
     /** The model path: acknowledge, then let the phone agent or the chat model answer on the worker thread. */
@@ -943,18 +979,19 @@ class JarvisService : Service() {
         worker.execute {
             val result = try {
                 if (phoneAction) {
-                    withUi(true, AgentResult(false, "I'm still finishing the previous task. Please try again in a moment.")) {
-                        if (!waitForUnlock(id)) return@withUi AgentResult(false, UNLOCK_PROMPT)
+                    withUi(true, AgentResult(false, t("I'm still finishing the previous task. Please try again in a moment.",
+                        "我还在完成上一个任务。请稍后再试。"))) {
+                        if (!waitForUnlock(id)) return@withUi AgentResult(false, unlockPrompt())
                         // Tapping through apps doesn't count as using the phone, so without this the screen timed out
                         // and locked part way through a longer task, which stopped it after the first steps.
                         keepScreenOn { PhoneAgent(settings, hostFor(id), aiRouter).run(task, earlier) }
                     }
                 } else {
-                    if (waitForUnlock(id)) runChatTask(task, earlier, id) else AgentResult(false, UNLOCK_PROMPT)
+                    if (waitForUnlock(id)) runChatTask(task, earlier, id) else AgentResult(false, unlockPrompt())
                 }
             } catch (e: Throwable) {
                 Log.e(TAG, "task failed", e)
-                AgentResult(false, "Something went wrong: ${e.message}")
+                AgentResult(false, t("Something went wrong: ${e.message}", "出了点问题：${e.message}"))
             }
             trace.mark("model")
             main.post { deliver(task, id, result, keepInHistory = true, via = "model") }
@@ -1000,7 +1037,7 @@ class JarvisService : Service() {
     }
 
     private fun announceBackground(text: String, result: AgentResult) {
-        val line = "Finished: ${result.summary}"
+        val line = t("Finished: ${result.summary}", "已完成：${result.summary}")
         if (state == State.IDLE) say(line, interruptible = true) else backgroundDone.addLast(line)
         Log.i(TAG, "background task finished: ${text.length} chars")
     }
@@ -1014,7 +1051,7 @@ class JarvisService : Service() {
         // A streamed answer was already spoken piece by piece, so the greeting and notes are kept for the next reply.
         val prefix = if (streamed) null else greeting.takePrefix()
         val note = if (streamed) null else pendingNote.also { pendingNote = null }
-        val result = AgentResult(result0.success, listOfNotNull(prefix, note, result0.summary).joinToString(" "))
+        val result = AgentResult(result0.success, listOfNotNull(prefix, note, result0.summary).joinToString(if (chinese) "" else " "))
         lastResult = result.summary.takeUnless { locked }
         if (keepInHistory && !locked && settings.aiMode != AiMode.OFFLINE) remember(task, result.summary)
         if (streamed) {
@@ -1123,7 +1160,7 @@ class JarvisService : Service() {
         val pm = getSystemService(PowerManager::class.java)
         pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "jarvis:wake")
             .acquire(3000)
-        main.post { if (!destroyed && !isStale(id) && locked) say(UNLOCK_PROMPT) }
+        main.post { if (!destroyed && !isStale(id) && locked) say(unlockPrompt()) }
         val deadline = SystemClock.elapsedRealtime() + 30_000
         while (locked && SystemClock.elapsedRealtime() < deadline && !destroyed && !isStale(id)) Thread.sleep(200)
         return !destroyed && !isStale(id) && !locked
@@ -1166,7 +1203,12 @@ class JarvisService : Service() {
                     if (isCancelled) got(null)
                     else if (useOfflineAsr) voice.listenForCommand(10_000) { got(it) }
                     else if (settings.aiMode == AiMode.OFFLINE) got(null)
-                    else { voice.stop(); google.listen(googleLanguage()) { got(it); if (voice.hasWakeWord) voice.start() } }
+                    else {
+                        voice.stop()
+                        google.listen(googleLanguage(), { got(it); if (voice.hasWakeWord) voice.start() }) {
+                            if (ReplyLanguage.isChinese(settings.speechLanguage)) update(getString(R.string.zh_recognizer_missing))
+                        }
+                    }
                 }
             }
             // Give up after a minute, or straight away if the task is stopped.
@@ -1232,7 +1274,6 @@ class JarvisService : Service() {
     }
 
     companion object {
-        private const val UNLOCK_PROMPT = "Please unlock your phone to continue."
         private const val TAG = "JarvisService"
         private const val CHANNEL = "jarvis"
         private const val NOTIFICATION_ID = 1

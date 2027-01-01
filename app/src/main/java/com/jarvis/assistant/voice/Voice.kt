@@ -44,13 +44,20 @@ class Speaker(context: Context, private val offlineOnly: Boolean = false) {
 
     /** The last problem with the chosen voice, for Settings. */
     val lastError: String?
-        get() = configurationError ?: if (cloudConfig() != null || settings.voiceEngine in CLOUD_VOICES.map { it.id }) cloud.lastError else Kokoro.lastError
+        get() = configurationError ?: if (ReplyLanguage.isChinese(settings.speechLanguage)) system.lastError
+            else if (cloudConfig() != null || settings.voiceEngine in CLOUD_VOICES.map { it.id }) cloud.lastError
+            else Kokoro.lastError
 
     fun speak(text: String, onDone: () -> Unit = {}) {
         val config = cloudConfig()
         configurationError = null
         speakingWithSystem = false
         speakingWithKokoro = false
+        // Kokoro and the cloud voices speak only English. Chinese replies must go to the phone's Chinese voice.
+        if (ReplyLanguage.isChinese(settings.speechLanguage)) {
+            speakWithSystem(text, onDone)
+            return
+        }
         if (offlineOnly) {
             if (kokoroReady) {
                 speakingWithKokoro = true
@@ -88,8 +95,8 @@ class Speaker(context: Context, private val offlineOnly: Boolean = false) {
         speakingWithKokoro = false
         speakingWithSystem = true
         measurable = false
-        // Replies are in English, so read them with an English voice whatever the phone's language is.
-        system.locale = java.util.Locale.forLanguageTag(ReplyLanguage.englishTag())
+        // Each reply is read in the voice of the selected language (English tag, or zh-CN in Chinese mode).
+        system.locale = ReplyLanguage.speechLocale(settings.speechLanguage)
         system.speak(text, onDone)
     }
 

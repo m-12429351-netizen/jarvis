@@ -16,26 +16,40 @@ object Persona {
     }
 
     /** First wake of the day, when nothing has been asked yet. */
-    fun greeting(hour: Int): String = "Hello sir, good ${daypart(hour).word}. What's the task for today?"
+    fun greeting(hour: Int, language: String = "en"): String =
+        if (ReplyLanguage.isChinese(language)) "先生您好，${chineseDaypart(hour)}。今天有什么任务？"
+        else "Hello sir, good ${daypart(hour).word}. What's the task for today?"
 
     /** First wake of the day, when a command came with it: the greeting is folded into the reply. */
-    fun greetingPrefix(hour: Int): String = "Good ${daypart(hour).word}, sir."
+    fun greetingPrefix(hour: Int, language: String = "en"): String =
+        if (ReplyLanguage.isChinese(language)) "${chineseDaypart(hour)}，先生。"
+        else "Good ${daypart(hour).word}, sir."
+
+    private fun chineseDaypart(hour: Int): String = when (daypart(hour)) {
+        Daypart.MORNING -> "早上好"
+        Daypart.AFTERNOON -> "下午好"
+        Daypart.EVENING -> "晚上好"
+    }
 
     /** All three greetings, so the voice can pre-render them and speak them with no delay. */
     val ALL_GREETINGS: List<String> = Daypart.entries.map { "Hello sir, good ${it.word}. What's the task for today?" }
 
     /** Short acknowledgements for slow requests. Never used for instant commands. */
     val ACKNOWLEDGEMENTS = listOf("One moment.", "Let me check.", "Working on it.", "Give me a second.")
+    val ACKNOWLEDGEMENTS_ZH = listOf("请稍等。", "我查一下。", "正在处理。", "马上就好。")
 
     /** Picks an acknowledgement, never the same one twice in a row. */
-    class AckPicker(private val random: java.util.Random = java.util.Random()) {
+    class AckPicker(
+        private val random: java.util.Random = java.util.Random(),
+        private val language: () -> String = { "en" },
+    ) {
         private var last = -1
 
         fun next(): String {
             var i = random.nextInt(ACKNOWLEDGEMENTS.size)
             if (i == last) i = (i + 1) % ACKNOWLEDGEMENTS.size
             last = i
-            return ACKNOWLEDGEMENTS[i]
+            return if (ReplyLanguage.isChinese(language())) ACKNOWLEDGEMENTS_ZH[i] else ACKNOWLEDGEMENTS[i]
         }
     }
 }
@@ -53,6 +67,7 @@ class DailyGreeting(
     private val store: GreetingStore,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
     private val now: () -> Instant = { Instant.now() },
+    private val language: () -> String = { "en" },
 ) {
     fun today(): String = LocalDate.now(Clock.fixed(now(), zone())).toString()
 
@@ -65,8 +80,8 @@ class DailyGreeting(
     }
 
     /** The greeting to speak now, or null when today's greeting was already given. Marks it as given. */
-    fun takeGreeting(): String? = if (isDue()) Persona.greeting(hour()).also { markGreeted() } else null
+    fun takeGreeting(): String? = if (isDue()) Persona.greeting(hour(), language()).also { markGreeted() } else null
 
     /** Same, for a reply that already carries the user's command. */
-    fun takePrefix(): String? = if (isDue()) Persona.greetingPrefix(hour()).also { markGreeted() } else null
+    fun takePrefix(): String? = if (isDue()) Persona.greetingPrefix(hour(), language()).also { markGreeted() } else null
 }

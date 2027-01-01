@@ -54,6 +54,15 @@ class TaskBoardTest {
         assertNull(board.cancel(99))
     }
 
+    @Test fun cancelMessagesAreChineseInChineseMode() {
+        board.start(1, "x", TaskType.CHAT)
+        assertEquals("已取消。", board.cancel(1)!!.message("zh"))
+        assertEquals("那个任务已经完成了。", board.cancel(1)!!.message("zh"))
+        board.start(2, "text mum", TaskType.PHONE)
+        board.markIrreversible(2)
+        assertTrue(board.cancel(2)!!.message("zh").contains("无法撤销"))
+    }
+
     @Test fun onlyAnswersCanGoToTheBackground() {
         board.start(1, "write a long story", TaskType.CHAT)
         board.start(2, "open whatsapp", TaskType.PHONE)

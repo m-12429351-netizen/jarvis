@@ -18,6 +18,7 @@ import com.jarvis.assistant.ai.ServerHealth
 import com.jarvis.assistant.contacts.PermissionActivity
 import com.jarvis.assistant.memory.MemoryActivity
 import com.jarvis.assistant.runtime.EmbeddedRuntime
+import com.jarvis.assistant.voice.SpeechLanguages
 
 /** The "Assistant" card on the Settings page: AI mode, voice language, safety and memory switches, on-phone model status. */
 object AssistantSection {
@@ -43,12 +44,19 @@ object AssistantSection {
         val langHint = view.findViewById<TextView>(R.id.speechLangHint)
         langChips.addChoice(context.getString(R.string.lang_en), "en")
         langChips.addChoice(context.getString(R.string.lang_hi), "hi")
+        langChips.addChoice(context.getString(R.string.lang_zh), "zh")
         langChips.select(settings.speechLanguage)
         langHint.setText(langText(settings.speechLanguage))
         langChips.setOnCheckedStateChangeListener { _, _ ->
             val lang = langChips.selectedTag ?: "en"
             settings.speechLanguage = lang
             langHint.setText(langText(lang))
+            // Check once whether the phone's recognizer knows zh-CN, and say so clearly if it does not.
+            if (lang == "zh") {
+                SpeechLanguages.supports(context, "zh-CN") { supported ->
+                    if (supported == false) langHint.text = context.getString(R.string.zh_recognizer_missing)
+                }
+            }
         }
 
         view.findViewById<MaterialSwitch>(R.id.confirmSwitch).apply {
@@ -151,6 +159,9 @@ object AssistantSection {
         AiMode.OFFLINE -> R.string.mode_offline_hint
     }
 
-    private fun langText(lang: String) =
-        if (lang == "hi") R.string.lang_hi_hint else R.string.lang_en_hint
+    private fun langText(lang: String) = when (lang) {
+        "hi" -> R.string.lang_hi_hint
+        "zh" -> R.string.lang_zh_hint
+        else -> R.string.lang_en_hint
+    }
 }

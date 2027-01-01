@@ -31,3 +31,7 @@ hs_err_pid*.log
 
 # Native server executables compiled by scripts/build-llama-android.sh
 /app/src/main/jniLibs/*/libllama_server.so
+
+# Python cache
+__pycache__/
+*.pyc
