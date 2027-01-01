@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_topics">试试说“告诉我怎么改字体大小”、“开启深色模式”或“更改时钟的通知设置”。</string>
+    <string name="guide_name_app">说出你要更改的应用名称。例如“告诉我怎么更改时钟的通知设置”。</string>
+    <string name="guide_dark">点击高亮的“深色主题”控件来更改设置。</string>
+    <string name="guide_dark_find">在“显示”中找到“深色主题”或“深色模式”，需要时滚动。</string>
+    <string name="guide_font_page">点击高亮的那一行，打开字体大小设置。</string>
+    <string name="guide_font_find">查找“字体大小”或“显示大小和文字”。需要时滚动。</string>
+    <string name="guide_font_slider">拖动高亮的“字体大小”滑块，直到预览文字看起来舒适。</string>
+    <string name="guide_notifications">点击高亮的开关，允许或静音这个应用的通知。</string>
+    <string name="guide_notifications_find">找到这个应用通知的主开关。</string>
+    <string name="guide_changed">设置已更改。你可以在这个页面继续调整。</string>
+    <string name="guide_unavailable">我无法在这部手机上打开那个设置页面。</string>
+    <string name="guide_ended">引导已结束。</string>
+</resources>

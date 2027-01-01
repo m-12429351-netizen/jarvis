@@ -24,10 +24,14 @@ class TrackedTask(val id: Int, val text: String, val type: TaskType, val started
 
 data class CancelOutcome(val task: TrackedTask, val wasRunning: Boolean) {
     /** What can honestly be said about the cancel. Nothing is claimed to be undone. */
-    fun message(): String = when {
-        !wasRunning -> "That was already finished."
-        task.irreversibleDone -> "I stopped the rest, but part of it was already done and I can't undo that."
-        else -> "Cancelled."
+    fun message(language: String = "en"): String {
+        val zh = language == "zh"
+        return when {
+            !wasRunning -> if (zh) "那个任务已经完成了。" else "That was already finished."
+            task.irreversibleDone -> if (zh) "我停止了剩下的部分，但其中一部分已经完成，无法撤销。"
+                else "I stopped the rest, but part of it was already done and I can't undo that."
+            else -> if (zh) "已取消。" else "Cancelled."
+        }
     }
 }
 
