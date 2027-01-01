@@ -97,7 +97,7 @@
     <string name="remember_tasks">Remember what tasks I have done</string>
     <string name="use_embedded_model">Use the on-device model built into Jarvis</string>
     <string name="allow_mobile_data_download">Allow the model download on mobile data</string>
-    <string name="download_embedded_model">Download on-device model</string>
+    <string name="download_embedded_model">Download on-device model (%1$s)</string>
     <string name="allow_contacts">Allow contacts and calling</string>
     <string name="memories">Memories</string>
     <string name="mode_auto">Auto</string>
@@ -112,8 +112,10 @@
     <string name="runtime_running">On-device model: running.</string>
     <string name="runtime_starting">On-device model: starting…</string>
     <string name="runtime_failed">On-device model problem: %1$s</string>
-    <string name="runtime_installed">On-device model: installed. It starts when needed and stops after a while to save memory.</string>
-    <string name="runtime_not_downloaded">The on-device model (about 1 GB) is not downloaded yet.</string>
+    <string name="runtime_installed">On-device model (%1$s): installed. It starts when needed and stops after a while to save memory.</string>
+    <string name="runtime_not_downloaded">The selected on-device model is not downloaded yet.</string>
+    <string name="local_model_size">On-device model size</string>
+    <string name="local_model_hint">%1$s (%2$s). Larger models understand Chinese better but need more memory; 7B is best on a 12 GB phone.</string>
     <string name="local_none">No on-phone model is set up. Add one on the Models page, for example https://localhost:8080/v1.</string>
     <string name="local_checking">On-phone model: checking…</string>
     <string name="local_running">On-phone model (%1$s): running.</string>

@@ -362,8 +362,18 @@ export JAVA_HOME=$HOME/tools/jdk17 ANDROID_HOME=$HOME/tools/sdk ANDROID_SDK_ROOT
 6. **电池优化**：允许 Jarvis 在后台运行（不受限制）。
 7. **ColorOS 保活**：在 ColorOS 自启动设置中开启 Jarvis 自启动、允许后台活动/后台高耗电，并在多任务界面给 Jarvis 卡片加锁。
 8. **唤醒引擎**：本地 Sherpa-ONNX 唤醒词模型（`WakeModel`，含 `@JARVIS` 和 `@HEY_JARVIS`）由 `JarvisService` 前台服务持续监听；长按电源键走同一个 `JarvisService`，两者共用一套权限和会话状态。
-7. **语音唤醒**：`JarvisWakeWordService` 是 `foregroundServiceType="microphone"` 的前台服务；当前默认 `UnavailableWakeWordEngine` 不监听，需要接入真实本地唤醒引擎（如 Sherpa-ONNX 或 Porcupine）。
-8. **防重入**：长按电源键和语音唤醒都经过 `JarvisSessionScheduler` 的原子锁，同一个会话不会被重复触发。
+8. **24 小时唤醒**：真实本地 KWS（`VoiceInput` 的 Sherpa-ONNX `KeywordSpotter`）由 `JarvisService` 前台服务持续监听；`WakeGate` 1500 ms 冷却降低重复误唤醒；`BootReceiver` 处理开机/更新后自启；`KeepAlive` + `RestartReceiver` 在划掉任务或意外销毁后尝试重启（用户关闭后不再重启）。
+9. **离线大模型与中文快捷指令**：设置页可选 1.5B / 3B / 7B（Qwen2.5 Q4_K_M）；中文短句走 `ChineseFastCommands` 本地毫秒级执行。详见 `docs/PHASE3_PHASE4.md`。
+
+### 离线下载大小（真实约值）
+
+| 配置 | 约占用 |
+|---|---|
+| APK + 唤醒 + 英文/中文离线识别 + Kokoro + 1.5B | 约 1.45 GiB |
+| 改选 3B 离线大模型 | 约 2.37 GiB |
+| 改选 7B 离线大模型（目标 3–8.5 GB 内） | 约 4.77 GiB |
+
+三档大模型 GGUF 字节数来自 Hugging Face 响应头；其余为应用内标注与构建产物估算，详见 `docs/PHASE3_PHASE4.md`。
 
 ### 仍需真机验证的 ColorOS 权限项
 

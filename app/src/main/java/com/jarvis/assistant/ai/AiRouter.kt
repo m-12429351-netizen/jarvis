@@ -29,7 +29,7 @@ class AiRouter(
         if (!settings.embeddedRuntimeEnabled || !rt.isSupported()) return null
         return ModelProfile(
             id = RuntimeConfig.BUILTIN_PROFILE_ID, name = "On-device Qwen", providerId = "custom",
-            baseUrl = rt.baseUrl(), apiKey = rt.apiKey(), model = RuntimeConfig.MODEL_NAME, effort = "", runtimeClient = rt.client,
+            baseUrl = rt.baseUrl(), apiKey = rt.apiKey(), model = RuntimeConfig.byId(settings.runtimeModelId).modelName, effort = "", runtimeClient = rt.client,
         )
     }
 

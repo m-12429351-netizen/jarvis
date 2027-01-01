@@ -301,6 +301,16 @@ class AndroidParityTests(unittest.TestCase):
         self.assertIn("@JARVIS", wake)
         self.assertNotIn("UnavailableWakeWordEngine", wake)
 
+    def test_24h_wake_recovery_is_wired_in_manifest_and_receivers(self):
+        manifest = (ROOT / "app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+        for needle in ("android.intent.action.BOOT_COMPLETED", "android.intent.action.MY_PACKAGE_REPLACED", ".service.RestartReceiver"):
+            self.assertIn(needle, manifest)
+        boot = (ROOT / "app/src/main/java/com/jarvis/assistant/service/BootReceiver.kt").read_text(encoding="utf-8")
+        self.assertIn("KeepAlive", boot)
+        service = (ROOT / "app/src/main/java/com/jarvis/assistant/service/JarvisService.kt").read_text(encoding="utf-8")
+        self.assertIn("onTaskRemoved", service)
+        self.assertIn("KeepAlive.scheduleRestart", service)
+
 
 if __name__ == "__main__":
     unittest.main()

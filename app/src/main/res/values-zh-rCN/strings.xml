@@ -97,7 +97,7 @@
 <string name="remember_tasks">记住我执行过的任务</string>
 <string name="use_embedded_model">使用 Jarvis 内置的设备端模型</string>
 <string name="allow_mobile_data_download">允许使用移动数据下载模型</string>
-<string name="download_embedded_model">下载设备端模型</string>
+<string name="download_embedded_model">下载设备端模型（%1$s）</string>
 <string name="allow_contacts">允许访问联系人和拨打电话</string>
 <string name="memories">记忆</string>
 <string name="mode_auto">自动</string>
@@ -112,8 +112,10 @@
 <string name="runtime_running">设备端模型：正在运行。</string>
 <string name="runtime_starting">设备端模型：正在启动…</string>
 <string name="runtime_failed">设备端模型出现问题：%1$s</string>
-<string name="runtime_installed">设备端模型：已安装。需要时自动启动，并在一段时间后停止以节省内存。</string>
-<string name="runtime_not_downloaded">设备端模型（约 1 GB）尚未下载。</string>
+<string name="runtime_installed">设备端模型（%1$s）：已安装。需要时自动启动，并在一段时间后停止以节省内存。</string>
+<string name="runtime_not_downloaded">所选设备端模型尚未下载。</string>
+<string name="local_model_size">离线大模型大小</string>
+<string name="local_model_hint">%1$s（%2$s）。更大的模型中文理解更好，但需要更多内存；12 GB 内存手机建议 7B。</string>
 <string name="local_none">尚未设置手机本地模型。请在“模型”页面添加，例如 https://localhost:8080/v1。</string>
 <string name="local_checking">手机本地模型：正在检查…</string>
 <string name="local_running">手机本地模型（%1$s）：正在运行。</string>

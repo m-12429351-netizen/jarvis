@@ -40,6 +40,26 @@ class RuntimeConfigTest {
         assertEquals(RuntimePolicy.Action.NONE, RuntimePolicy.next(true, 0, 999 * min, 0)) // keep-warm 0 = never stop for idleness
     }
 
+    @Test fun modelOptionsCoverSmallMediumAndLarge() {
+        val ids = RuntimeConfig.MODELS.map { it.id }
+        assertEquals(listOf("1.5b", "3b", "7b"), ids)
+        assertEquals("1.5b", RuntimeConfig.byId(null).id)
+        assertEquals("1.5b", RuntimeConfig.byId("unknown").id)
+        val small = RuntimeConfig.byId("1.5b")
+        val medium = RuntimeConfig.byId("3b")
+        val large = RuntimeConfig.byId("7b")
+        assertEquals(RuntimeConfig.MODEL_FILE, small.fileName)
+        assertEquals(RuntimeConfig.MODEL_NAME, small.modelName)
+        assertEquals("qwen2.5-3b-instruct-q4_k_m.gguf", medium.fileName)
+        assertEquals("qwen2.5-7b-instruct-q4_k_m.gguf", large.fileName)
+        assertTrue(small.approxBytes < medium.approxBytes && medium.approxBytes < large.approxBytes)
+        assertTrue(large.approxBytes in 3_000_000_000L..8_500_000_000L)
+        RuntimeConfig.MODELS.forEach { option ->
+            assertTrue(option.urls.isNotEmpty())
+            assertTrue(option.urls.all { it.startsWith("https://") && it.lowercase().contains(option.fileName.lowercase()) })
+        }
+    }
+
     @Test fun restartBackoffGrowsAndGivesUp() {
         assertEquals(2000L, RuntimePolicy.restartDelayMs(1))
         assertEquals(4000L, RuntimePolicy.restartDelayMs(2))

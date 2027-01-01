@@ -3,6 +3,7 @@ package com.jarvis.assistant
 import android.content.Context
 import com.jarvis.assistant.ai.AiMode
 import com.jarvis.assistant.ai.Endpoints
+import com.jarvis.assistant.runtime.RuntimeConfig
 import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
@@ -329,6 +330,11 @@ class Settings(context: Context) {
     var embeddedRuntimeEnabled: Boolean
         get() = prefs.getBoolean("embedded_runtime", true)
         set(v) = prefs.edit().putBoolean("embedded_runtime", v).apply()
+
+    /** Selected on-device LLM size: "1.5b", "3b" or "7b" (see RuntimeConfig.MODELS). */
+    var runtimeModelId: String
+        get() = RuntimeConfig.byId(prefs.getString("runtime_model", null)).id
+        set(v) = prefs.edit().putString("runtime_model", RuntimeConfig.byId(v).id).apply()
 
     /** Random key the app uses to talk to its own model server; no other app knows it. */
     var runtimeApiKey: String

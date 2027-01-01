@@ -18,6 +18,7 @@ import com.jarvis.assistant.ai.ServerHealth
 import com.jarvis.assistant.contacts.PermissionActivity
 import com.jarvis.assistant.memory.MemoryActivity
 import com.jarvis.assistant.runtime.EmbeddedRuntime
+import com.jarvis.assistant.runtime.RuntimeConfig
 import com.jarvis.assistant.voice.SpeechLanguages
 import com.jarvis.assistant.voice.SpeechModelZh
 
@@ -118,6 +119,26 @@ object AssistantSection {
         val runtimeStatus = view.findViewById<TextView>(R.id.runtimeStatus)
         val runtimeButton = view.findViewById<MaterialButton>(R.id.runtimeButton)
         val runtime = EmbeddedRuntime.get(context)
+        val modelChips = view.findViewById<ChipGroup>(R.id.localModelChips)
+        val modelHint = view.findViewById<TextView>(R.id.localModelHint)
+        fun showModelHint() {
+            val picked = RuntimeConfig.byId(settings.runtimeModelId)
+            modelHint.text = context.getString(R.string.local_model_hint, picked.label, picked.sizeLabel)
+        }
+        RuntimeConfig.MODELS.forEach { option ->
+            modelChips.addChoice("${option.label} · ${option.sizeLabel}", option.id)
+        }
+        modelChips.select(settings.runtimeModelId)
+        showModelHint()
+        modelChips.setOnCheckedStateChangeListener { _, _ ->
+            val picked = modelChips.selectedTag as? String ?: return@setOnCheckedStateChangeListener
+            if (picked == settings.runtimeModelId) return@setOnCheckedStateChangeListener
+            settings.runtimeModelId = picked
+            runtime.cancelDownload()
+            runtime.stop("model changed")
+            showModelHint()
+            view.post { showRuntime(runtime, runtimeStatus, runtimeButton) }
+        }
         runtimeButton.setOnClickListener {
             if (runtime.status.phase == EmbeddedRuntime.Phase.DOWNLOADING) runtime.cancelDownload()
             else runtime.startDownloadIfNeeded(settings.downloadModelOnMobile || true) // the user pressed the button
@@ -127,6 +148,7 @@ object AssistantSection {
         val ticker = object : Runnable {
             override fun run() {
                 showRuntime(runtime, runtimeStatus, runtimeButton)
+                showModelHint()
                 refreshLangUi()
                 if (view.isAttachedToWindow) view.postDelayed(this, 1500)
             }
@@ -151,8 +173,9 @@ object AssistantSection {
             s.phase == EmbeddedRuntime.Phase.RUNNING -> c.getString(R.string.runtime_running) to null
             s.phase == EmbeddedRuntime.Phase.STARTING -> c.getString(R.string.runtime_starting) to null
             s.phase == EmbeddedRuntime.Phase.FAILED -> c.getString(R.string.runtime_failed, s.detail) to null
-            rt.hasModel() -> c.getString(R.string.runtime_installed) to null
-            else -> (s.detail.ifBlank { c.getString(R.string.runtime_not_downloaded) }) to c.getString(R.string.download_embedded_model)
+            rt.hasModel() -> c.getString(R.string.runtime_installed, rt.option().label) to null
+            else -> (s.detail.ifBlank { c.getString(R.string.runtime_not_downloaded) }) to
+                c.getString(R.string.download_embedded_model, rt.option().sizeLabel)
         }
         text.text = line
         button.visibility = if (label == null) View.GONE else View.VISIBLE

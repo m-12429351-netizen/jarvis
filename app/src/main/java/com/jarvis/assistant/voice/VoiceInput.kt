@@ -61,6 +61,27 @@ object SpeechModelZh {
     fun isInstalled(context: Context) = KEEP_FILES.all { File(dir(context), it).exists() }
 }
 
+/**
+ * Stops one spoken "Jarvis" (or a breathy repeat) from firing twice, and ignores triggers closer than [minIntervalMs].
+ * Pure logic with an injectable clock, so the 24/7 wake guard is unit-tested.
+ */
+class WakeGate(
+    private val minIntervalMs: Long = 1500L,
+    private val clock: () -> Long = { SystemClock.elapsedRealtime() },
+) {
+    private var lastAt: Long? = null
+
+    fun accept(): Boolean {
+        val now = clock()
+        val last = lastAt
+        if (last != null && now - last in 0 until minIntervalMs) return false
+        lastAt = now
+        return true
+    }
+
+    fun reset() { lastAt = null }
+}
+
 /** Which recognizer a language should use. Chinese without its offline model must never be reported as offline. */
 object SpeechRouting {
     enum class Route { OFFLINE_EN, OFFLINE_ZH, ONLINE, OFFLINE_MISSING_ZH }
@@ -94,6 +115,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
     /** Set by [release]; a model load still in progress must not bring the microphone back. */
     @Volatile private var released = false
     private var thread: Thread? = null
+    private val wakeGate = WakeGate()
 
     /** Bumped by every start() and stop(), so a microphone thread that is still winding down can never run beside a new one. */
     @Volatile private var generation = 0
@@ -495,6 +517,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                         val hit = kws.getResult(stream).keyword
                         if (hit.isNotBlank()) {
                             kws.reset(stream)
+                            if (!wakeGate.accept()) break
                             synchronized(lock) {
                                 afterWake.clear()
                                 capturedPhrase = if (hit == "CUSTOM") phrase else ""

@@ -150,7 +150,14 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- Restarts the microphone service if the recent-apps card is swiped away or the service is torn down. -->
+        <receiver
+            android:name=".service.RestartReceiver"
+            android:exported="false" />
     </application>
 </manifest>

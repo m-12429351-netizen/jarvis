@@ -77,7 +77,10 @@ class EmbeddedRuntime private constructor(context: Context) {
 
     fun isSupported(): Boolean = binary() != null
 
-    fun modelFile(): File = File(File(app.filesDir, "models"), RuntimeConfig.MODEL_FILE)
+    /** The LLM size selected in Settings (1.5B, 3B or 7B). */
+    fun option(): RuntimeConfig.ModelOption = RuntimeConfig.byId(settings.runtimeModelId)
+
+    fun modelFile(): File = File(File(app.filesDir, "models"), option().fileName)
 
     fun hasModel(): Boolean = GgufDownloader("https://invalid.example/", modelFile()).isComplete()
 
@@ -101,7 +104,7 @@ class EmbeddedRuntime private constructor(context: Context) {
         if (hasModel()) { if (status.phase == Phase.NO_MODEL) set(Status(Phase.STOPPED)); return }
         if (!Connectivity.isOnline(app)) { set(Status(Phase.NO_MODEL, "Connect to the internet to download the on-device model.")); return }
         if (!allowMobileData && Connectivity.isMetered(app)) {
-            set(Status(Phase.NO_MODEL, "The on-device model (about 1 GB) will download on Wi-Fi, or allow mobile data in Settings."))
+            set(Status(Phase.NO_MODEL, "${option().label} (${option().sizeLabel}) will download on Wi-Fi, or allow mobile data in Settings."))
             return
         }
         if (!downloadRunning.compareAndSet(false, true)) return
@@ -120,14 +123,15 @@ class EmbeddedRuntime private constructor(context: Context) {
 
     private fun downloadNow() {
         var lastReason = "unknown"
-        for (url in RuntimeConfig.MODEL_URLS) {
+        val picked = option()
+        for (url in picked.urls) {
             val d = GgufDownloader(url, modelFile())
             downloader = d
             var lastPct = -1
             val result = d.download(
                 onProgress = { done, total ->
                     val pct = if (total > 0) (done * 100 / total).toInt() else -1
-                    if (pct != lastPct) { lastPct = pct; set(Status(Phase.DOWNLOADING, "Downloading the on-device model", pct)) }
+                    if (pct != lastPct) { lastPct = pct; set(Status(Phase.DOWNLOADING, "Downloading ${picked.label}", pct)) }
                 },
                 onPhase = { p -> set(Status(Phase.DOWNLOADING, p, lastPct)) },
             )

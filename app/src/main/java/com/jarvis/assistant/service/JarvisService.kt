@@ -98,6 +98,8 @@ class JarvisService : Service() {
     @Volatile private var pendingListen = false
     /** Guards against two model loads running at once (for example service create + power-button ACTION_LISTEN). */
     private var loadingVoice = false
+    /** Set by ACTION_SHUTDOWN; an unexpected destroy while switchedOn schedules a restart. */
+    private var shuttingDown = false
     /** Fallback when the offline speech model isn't downloaded. */
     private lateinit var google: CommandListener
     /** Set when the phone's recognizer does not support the selected speech language (for example zh-CN). */
@@ -259,6 +261,7 @@ class JarvisService : Service() {
                 }
             }
             ACTION_SHUTDOWN -> {
+                shuttingDown = true
                 settings.switchedOn = false
                 stopSelf()
                 return START_NOT_STICKY
@@ -280,6 +283,12 @@ class JarvisService : Service() {
             ACTION_TOGGLE_ISLAND -> settings.showIsland = !settings.showIsland // applied by the preference listener
         }
         return START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // The recent-apps card was swiped away. If Jarvis is still switched on, come back shortly.
+        if (settings.switchedOn) KeepAlive.scheduleRestart(this, 1500L)
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onTrimMemory(level: Int) {
@@ -347,6 +356,8 @@ class JarvisService : Service() {
         runtime.detach(this)
         history.interruptAll()
         worker.shutdownNow()
+        // Killed by the system while still switched on (not the user's "Turn off"): try to come back.
+        if (!shuttingDown && settings.switchedOn) KeepAlive.scheduleRestart(this, 2000L)
         super.onDestroy()
     }
 
@@ -678,7 +689,7 @@ class JarvisService : Service() {
             Thread({
                 try {
                     if (runtime.ensureRunning(20_000)) {
-                        LocalWarmup.warmAsync(runtime, RuntimeConfig.MODEL_NAME, chatPrompt(settings.speechLanguage))
+                        LocalWarmup.warmAsync(runtime, RuntimeConfig.byId(settings.runtimeModelId).modelName, chatPrompt(settings.speechLanguage))
                     }
                 } finally {
                     prestarting = false

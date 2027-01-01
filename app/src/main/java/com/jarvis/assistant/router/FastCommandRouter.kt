@@ -95,6 +95,10 @@ object FastCommandRouter {
         val t = Lexicon.clean(raw)
         if (t.isEmpty()) return null
         GuideTopic.parse(t)?.let { return it }
+        if (ChineseFastCommands.isChinese(t)) {
+            val words = t.split(' ')
+            return ChineseFastCommands.parse(t) ?: language(t, words)
+        }
         val words = t.split(' ')
         if (words.size > MAX_WORDS) return null
         // Several actions in one request go to phone control as a whole. "Open YouTube and play X" is the one two-step
