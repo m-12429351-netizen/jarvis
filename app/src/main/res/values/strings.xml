@@ -124,6 +124,11 @@
     <string name="mode_offline_hint">Only the on-phone model answers. Nothing leaves your phone.</string>
     <string name="lang_hi_hint">Uses Google speech recognition (needs the Google app; it may use the internet). Wake word still works offline. Replies are spoken in English.</string>
     <string name="lang_en_hint">Offline recognition on your phone. English only.</string>
+    <string name="lang_zh">Chinese (Simplified) · system voice</string>
+    <string name="lang_zh_hint">Uses Android Chinese (zh-CN) speech recognition (it may use the internet) and the phone\'s Chinese text-to-speech voice. Replies are in Simplified Chinese. If the phone has no Chinese voice, Jarvis shows an error instead of speaking English.</string>
+    <string name="zh_recognizer_missing">Chinese (zh-CN) speech recognition is not available on this phone. Install or enable Google speech recognition for Chinese, or choose another language.</string>
+    <string name="zh_voice_missing">Chinese text-to-speech is not available on this phone. Install a Chinese voice in Settings > Accessibility > Text-to-speech, or choose another language.</string>
+
     <string name="models_title">Models</string>
     <string name="models_intro">Jarvis uses your primary model (★). Tap a model to edit it or make it primary.</string>
     <string name="no_models">No models yet</string>

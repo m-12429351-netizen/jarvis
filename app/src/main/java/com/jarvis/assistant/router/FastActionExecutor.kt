@@ -545,10 +545,10 @@ class FastActionExecutor(
 
     private fun setLanguage(lang: String): Result {
         settings.speechLanguage = lang
-        return if (lang == "hi") {
-            Result(true, true, "Okay. I'll listen for Hindi and Hinglish with Google speech recognition, and answer in English.")
-        } else {
-            Result(true, true, "Okay. English with offline recognition.")
+        return when (lang) {
+            "hi" -> Result(true, true, "Okay. I'll listen for Hindi and Hinglish with Google speech recognition, and answer in English.")
+            "zh" -> Result(true, true, "好的，我现在用简体中文听和说。")
+            else -> Result(true, true, "Okay. English with offline recognition.")
         }
     }
 

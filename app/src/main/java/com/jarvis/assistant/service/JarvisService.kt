@@ -93,6 +93,8 @@ class JarvisService : Service() {
     private lateinit var voice: VoiceInput
     /** Fallback when the offline speech model isn't downloaded. */
     private lateinit var google: CommandListener
+    /** Set when the phone's recognizer does not support the selected speech language (for example zh-CN). */
+    private var googleListenError: String? = null
 
     // The assistant's brain. Created on first use so starting the service stays cheap.
     private val memoryStore by lazy { MemoryStore.get(this) }
@@ -353,7 +355,13 @@ class JarvisService : Service() {
             main.postDelayed({ voice.muted = false; then() }, if (bargeIn) 0L else 150L)
         }
         island { it.speaking(text) { speaker.level() } }
-        speaker.speak(text) { if (id == speechId) finishSpeech() }
+        speaker.speak(text) {
+            if (id == speechId) {
+                // A missing voice (for example no Chinese text-to-speech on the phone) must show a clear error.
+                if (speaker.playbackFailed) speaker.lastError?.let { update(it) }
+                finishSpeech()
+            }
+        }
     }
 
     private fun finishSpeech() {
@@ -452,14 +460,20 @@ class JarvisService : Service() {
             voice.stop() // Google's recognizer needs the microphone
             val heard: (String?) -> Unit = { text -> onHeard(text, followUp) }
             val listenOnline = {
-                if (!locked && settings.aiMode != AiMode.OFFLINE) google.listen(googleLanguage(), heard) else heard(null)
+                googleListenError = null
+                if (!locked && settings.aiMode != AiMode.OFFLINE) {
+                    google.listen(googleLanguage(), heard) {
+                        if (ReplyLanguage.isChinese(settings.speechLanguage)) googleListenError = getString(R.string.zh_recognizer_missing)
+                    }
+                } else heard(null)
             }
             if (followUp) listenOnline() else say(wakePrompt(), then = listenOnline)
         }
     }
 
     /** What Jarvis says when woken and the user has not started speaking: the day's first greeting, otherwise "Yes?". */
-    private fun wakePrompt(): String = greeting.takeGreeting() ?: "Yes?"
+    private fun wakePrompt(): String = greeting.takeGreeting()
+        ?: if (ReplyLanguage.isChinese(settings.speechLanguage)) "在，请说。" else "Yes?"
 
     /** Offline English recognition, unless the user chose Hindi/Hinglish (then Google's recognizer is used). */
     private val useOfflineAsr get() = voice.canTranscribe && settings.speechLanguage == "en"
@@ -483,8 +497,16 @@ class JarvisService : Service() {
             }
             text.isNullOrBlank() -> {
                 state = State.IDLE
-                update("Didn't catch that")
-                say("Sorry, I didn't catch that.", interruptible = true, public = true) { island { it.hide() }; resumeListening() }
+                val error = googleListenError
+                googleListenError = null
+                if (error != null) {
+                    update(error)
+                    say(error, interruptible = true, public = true) { island { it.hide() }; resumeListening() }
+                } else {
+                    update("Didn't catch that")
+                    val miss = if (ReplyLanguage.isChinese(settings.speechLanguage)) "抱歉，我没有听清。" else "Sorry, I didn't catch that."
+                    say(miss, interruptible = true, public = true) { island { it.hide() }; resumeListening() }
+                }
             }
             VoiceInput.isStopCommand(text) -> {
                 val said = cancelForeground()
@@ -1166,7 +1188,12 @@ class JarvisService : Service() {
                     if (isCancelled) got(null)
                     else if (useOfflineAsr) voice.listenForCommand(10_000) { got(it) }
                     else if (settings.aiMode == AiMode.OFFLINE) got(null)
-                    else { voice.stop(); google.listen(googleLanguage()) { got(it); if (voice.hasWakeWord) voice.start() } }
+                    else {
+                        voice.stop()
+                        google.listen(googleLanguage(), { got(it); if (voice.hasWakeWord) voice.start() }) {
+                            if (ReplyLanguage.isChinese(settings.speechLanguage)) update(getString(R.string.zh_recognizer_missing))
+                        }
+                    }
                 }
             }
             // Give up after a minute, or straight away if the task is stopped.

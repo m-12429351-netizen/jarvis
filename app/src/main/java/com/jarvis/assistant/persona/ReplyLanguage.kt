@@ -21,20 +21,30 @@ object ReplyLanguage {
             "Always answer in English, even when the request, the screen or earlier messages contain Hindi or another language."
         }
 
+    /** True when Jarvis must understand and speak Simplified Chinese. */
+    fun isChinese(speechLanguage: String): Boolean = speechLanguage == "zh"
+
     /**
      * The language Google's recognizer listens for. English is asked for by name: left unset, the recognizer uses the
      * phone's language, so a phone set to Hindi heard English commands as Hindi.
      */
-    fun recognizerTag(speechLanguage: String, phone: Locale = Locale.getDefault()): String = when {
- speechLanguage == "hi" -> "hi-IN"
- speechLanguage == "zh" -> "zh-CN"
+    fun recognizerTag(speechLanguage: String, phone: Locale = Locale.getDefault()): String = when (speechLanguage) {
+        "hi" -> "hi-IN"
+        "zh" -> "zh-CN"
         else -> englishTag(phone)
     }
 
+    /**
+     * The locale the phone's text-to-speech voice must speak. Chinese replies must never fall back to the phone's
+     * default voice (which on an English phone would read Chinese as English).
+     */
+    fun speechLocale(speechLanguage: String): Locale =
+        if (isChinese(speechLanguage)) Locale.SIMPLIFIED_CHINESE else Locale.forLanguageTag(englishTag())
+
     /** English for the phone's region where that is a common variant (India, UK...), otherwise US English. */
     fun englishTag(phone: Locale = Locale.getDefault()): String = when {
- phone.language == "en" && phone.country.isNotEmpty() -> "en-${phone.country}"
- phone.country == "IN" -> "en-IN"
+        phone.language == "en" && phone.country.isNotEmpty() -> "en-${phone.country}"
+        phone.country == "IN" -> "en-IN"
         else -> "en-US"
     }
 }
