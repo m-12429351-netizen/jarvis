@@ -19,6 +19,7 @@ import com.jarvis.assistant.contacts.PermissionActivity
 import com.jarvis.assistant.memory.MemoryActivity
 import com.jarvis.assistant.runtime.EmbeddedRuntime
 import com.jarvis.assistant.voice.SpeechLanguages
+import com.jarvis.assistant.voice.SpeechModelZh
 
 /** The "Assistant" card on the Settings page: AI mode, voice language, safety and memory switches, on-phone model status. */
 object AssistantSection {
@@ -42,17 +43,41 @@ object AssistantSection {
 
         val langChips = view.findViewById<ChipGroup>(R.id.speechLangChips)
         val langHint = view.findViewById<TextView>(R.id.speechLangHint)
+        val zhModelButton = view.findViewById<MaterialButton>(R.id.zhSpeechModelButton)
+        fun hintFor(lang: String) = if (lang == "zh" && SpeechModelZh.isInstalled(context)) R.string.lang_zh_offline_ready
+            else langText(lang)
+        fun refreshLangUi() {
+            val lang = settings.speechLanguage
+            langHint.setText(hintFor(lang))
+            val show = lang == "zh"
+            zhModelButton.visibility = if (show) View.VISIBLE else View.GONE
+            if (!show) return
+            val progress = Downloads.progress[Setup.Item.SPEECH_ZH]
+            val installed = SpeechModelZh.isInstalled(context)
+            zhModelButton.isEnabled = progress == null && !installed
+            zhModelButton.text = when {
+                progress != null -> context.getString(R.string.downloading_percent, progress)
+                installed -> context.getString(R.string.zh_model_installed)
+                else -> context.getString(R.string.zh_model_download)
+            }
+        }
         langChips.addChoice(context.getString(R.string.lang_en), "en")
         langChips.addChoice(context.getString(R.string.lang_hi), "hi")
         langChips.addChoice(context.getString(R.string.lang_zh), "zh")
         langChips.select(settings.speechLanguage)
-        langHint.setText(langText(settings.speechLanguage))
+        refreshLangUi()
+        zhModelButton.setOnClickListener {
+            if (!SpeechModelZh.isInstalled(context) && !Downloads.progress.containsKey(Setup.Item.SPEECH_ZH)) {
+                Downloads.start(context.applicationContext, Setup.Item.SPEECH_ZH)
+                view.postDelayed({ refreshLangUi() }, 100)
+            }
+        }
         langChips.setOnCheckedStateChangeListener { _, _ ->
             val lang = langChips.selectedTag ?: "en"
             settings.speechLanguage = lang
-            langHint.setText(langText(lang))
+            refreshLangUi()
             // Check once whether the phone's recognizer knows zh-CN, and say so clearly if it does not.
-            if (lang == "zh") {
+            if (lang == "zh" && !SpeechModelZh.isInstalled(context)) {
                 SpeechLanguages.supports(context, "zh-CN") { supported ->
                     if (supported == false) langHint.text = context.getString(R.string.zh_recognizer_missing)
                 }
@@ -102,6 +127,7 @@ object AssistantSection {
         val ticker = object : Runnable {
             override fun run() {
                 showRuntime(runtime, runtimeStatus, runtimeButton)
+                refreshLangUi()
                 if (view.isAttachedToWindow) view.postDelayed(this, 1500)
             }
         }

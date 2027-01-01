@@ -25,6 +25,12 @@ object ModelDownloader {
         prune(SpeechModel.dir(context), SpeechModel.KEEP_FILES)
     }
 
+    /** Offline Chinese speech recognition: keeps only the int8 files while unpacking, so fp32 files never touch disk. */
+    fun downloadSpeechZh(context: Context, progress: (Int) -> Unit) {
+        download(context, SpeechModelZh.URL, SpeechModelZh.dir(context), progress, ::openTarBz2, SpeechModelZh.KEEP_FILES)
+        prune(SpeechModelZh.dir(context), SpeechModelZh.KEEP_FILES)
+    }
+
     /** Deletes everything in [dir] except [keep] (sample audio, unused model variants). */
     internal fun prune(dir: File, keep: Set<String>) =
         dir.walkBottomUp().filter { it != dir && it.name !in keep }.forEach { it.delete() }
@@ -39,6 +45,7 @@ object ModelDownloader {
         target: File,
         progress: (Int) -> Unit,
         open: (InputStream) -> ArchiveInputStream<*>,
+        keep: Set<String>? = null,
     ) {
         val tmp = File(context.cacheDir, target.name + ".download")
         OkHttpClient().newCall(Request.Builder().url(url).build()).execute().use { resp ->
@@ -63,15 +70,15 @@ object ModelDownloader {
             }
         }
         try {
-            unpack(tmp, target, open)
+            unpack(tmp, target, open, keep)
         } finally {
             tmp.delete()
         }
         progress(100)
     }
 
-    /** Unpacks [file] into [target], dropping the archive's top-level folder. */
-    internal fun unpack(file: File, target: File, open: (InputStream) -> ArchiveInputStream<*>) {
+    /** Unpacks [file] into [target], dropping the archive's top-level folder. When [keep] is set, other entries are skipped. */
+    internal fun unpack(file: File, target: File, open: (InputStream) -> ArchiveInputStream<*>, keep: Set<String>? = null) {
         // Unpack next to the target, then swap in, so a failed unpack never leaves a half-installed model.
         val staging = File(target.parentFile, target.name + ".new").apply { deleteRecursively(); mkdirs() }
         val root = staging.canonicalPath + File.separator
@@ -84,6 +91,7 @@ object ModelDownloader {
                     if (relative.isEmpty()) continue
                     val file = File(staging, relative)
                     if (!file.canonicalPath.startsWith(root)) throw IOException("Bad archive entry ${entry.name}")
+                    if (keep != null && !entry.isDirectory && relative !in keep) continue
                     if (entry.isDirectory) file.mkdirs()
                     else {
                         file.parentFile?.mkdirs()

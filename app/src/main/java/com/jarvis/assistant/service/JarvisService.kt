@@ -359,7 +359,8 @@ class JarvisService : Service() {
     private fun say(text: String, interruptible: Boolean = false, public: Boolean = false, then: () -> Unit = {}) {
         if (locked && !public && text != unlockPrompt()) { main.post(then); return }
         val id = ++speechId
-        val bargeIn = interruptible && settings.interruptByTalking && voice.canTranscribe && voice.isListening
+        // Chinese echo detection needs separate tuning, so barge-in stays English-only for now.
+        val bargeIn = interruptible && settings.interruptByTalking && voice.canTranscribe && voice.isListening && !chinese
         if (bargeIn) voice.listenWhileSpeaking(text) { stop -> onBargeIn(stop) } else voice.muted = true
         afterSpeech = {
             voice.stopListeningWhileSpeaking()
@@ -467,7 +468,8 @@ class JarvisService : Service() {
         } else if (settings.aiMode == AiMode.OFFLINE || locked) {
             state = State.IDLE
             resumeListening()
-            update("Unlock Jarvis and type your command, or install offline English recognition.")
+            update(if (chinese) getString(R.string.zh_offline_model_missing)
+                else "Unlock Jarvis and type your command, or install offline English recognition.")
         } else {
             voice.stop() // Google's recognizer needs the microphone
             val heard: (String?) -> Unit = { text -> onHeard(text, followUp) }
@@ -487,8 +489,12 @@ class JarvisService : Service() {
     private fun wakePrompt(): String = greeting.takeGreeting()
         ?: if (ReplyLanguage.isChinese(settings.speechLanguage)) "在，请说。" else "Yes?"
 
-    /** Offline English recognition, unless the user chose Hindi/Hinglish (then Google's recognizer is used). */
-    private val useOfflineAsr get() = voice.canTranscribe && settings.speechLanguage == "en"
+    /**
+     * Offline command recognition for the selected language: English (Kroko) or Chinese (SpeechModelZh).
+     * Hindi/Hinglish always uses Google's recognizer. If the model for the selected language is missing,
+     * Chinese falls back to the system zh-CN recognizer in online modes and reports a clear error offline.
+     */
+    private val useOfflineAsr get() = voice.canTranscribe && voice.recognizerLanguage == settings.speechLanguage
 
     private fun googleLanguage(): String = ReplyLanguage.recognizerTag(settings.speechLanguage)
 
@@ -1104,7 +1110,7 @@ class JarvisService : Service() {
     private fun resumeListening() {
         if (destroyed || !settings.switchedOn || state != State.IDLE) return
         voice.echoCancellation = settings.interruptByTalking
-        voice.load { error ->
+        voice.load(settings.speechLanguage) { error ->
             if (destroyed || state != State.IDLE) return@load
             voice.wakeEnabled = settings.wakeWordEnabled
             when {

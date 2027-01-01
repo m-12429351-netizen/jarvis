@@ -250,15 +250,17 @@ class HttpEndpointTests(unittest.TestCase):
 
 
 class AndroidParityTests(unittest.TestCase):
-    def test_kotlin_policy_matches_python(self):
+    @staticmethod
+    def _kotlin_set(source: str, name: str) -> set[str]:
+        match = re.search(rf"val {name}: Set<String>\s*=\s*setOf\((.*?)\)", source, re.S)
+        if match is None:
+            raise AssertionError(f"missing Kotlin set {name}")
+        return set(re.findall(r'"([^"]+)"', match.group(1)))
+
+    def test_kotlin_policy_matches_python_exactly(self):
         policy = (ROOT / "android-oppo/src/main/java/com/local/jarvis/JarvisPolicy.kt").read_text(encoding="utf-8")
-        lowered = policy.lower()
-        for word in BLOCKED_BUTTONS:
-            with self.subTest(blocked=word):
-                self.assertIn(word, lowered)
-        for action in SILENT_ACTIONS:
-            with self.subTest(action=action):
-                self.assertIn(f'"{action}"', policy)
+        self.assertEqual(self._kotlin_set(policy, "BLOCKED_BUTTONS"), BLOCKED_BUTTONS)
+        self.assertEqual(self._kotlin_set(policy, "SILENT_ACTIONS"), SILENT_ACTIONS)
 
     def test_android_manifest_and_resources_declare_required_entries(self):
         base = ROOT / "android-oppo/src/main"

@@ -66,6 +66,17 @@
                 android:textColor="@color/text_dim"
                 android:textSize="12sp" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/zhSpeechModelButton"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="8dp"
+                android:text="@string/zh_model_download"
+                android:visibility="gone"
+                app:cornerRadius="12dp"
+                tools:ignore="HardcodedText" />
+
             <com.google.android.material.materialswitch.MaterialSwitch
                 android:id="@+id/confirmSwitch"
                 android:layout_width="match_parent"

@@ -125,7 +125,11 @@
 <string name="lang_hi_hint">使用 Google 语音识别（需要 Google 应用；可能需要联网）。唤醒词仍可离线使用。回复将以英语朗读。</string>
 <string name="lang_en_hint">使用手机离线语音识别，仅支持英语。</string>
 <string name="lang_zh">中文（简体）· 系统语音</string>
-<string name="lang_zh_hint">使用 Android 中文（zh-CN）语音识别（可能需要联网）和手机系统的中文语音朗读。回复为简体中文。若手机没有中文语音，Jarvis 会提示错误，不会改用英语朗读。</string>
+<string name="lang_zh_hint">使用 Android 中文（zh-CN）语音识别（可能需要联网），或已下载的离线中文模型，以及手机系统的中文语音朗读。回复为简体中文。若手机没有中文语音，Jarvis 会提示错误，不会改用英语朗读。</string>
+<string name="lang_zh_offline_ready">此手机已安装离线中文识别，不联网也能听懂中文指令。</string>
+<string name="zh_model_download">下载离线中文语音识别（约 190 MB）</string>
+<string name="zh_model_installed">离线中文语音识别已安装</string>
+<string name="zh_offline_model_missing">未安装离线中文语音识别模型。请在设置中下载，或切换到在线模式。</string>
 <string name="zh_recognizer_missing">此手机不支持中文（zh-CN）语音识别。请安装或启用 Google 中文语音识别，或选择其他语言。</string>
 <string name="zh_voice_missing">此手机没有中文语音朗读功能。请在“设置 > 无障碍 > 文字转语音”中安装中文语音，或选择其他语言。</string>
 
@@ -206,6 +210,8 @@
 <string name="item_wake_sub">离线“Hey Jarvis”检测器 · 17 MB</string>
 <string name="item_speech_title">语音识别</string>
 <string name="item_speech_sub">离线理解你的指令 · 57 MB</string>
+<string name="item_speech_zh_title">中文语音识别</string>
+<string name="item_speech_zh_sub">离线听懂中文指令 · 约 190 MB</string>
 <string name="item_voice_title">Kokoro 语音</string>
 <string name="item_voice_sub">自然的设备端语音 · 100 MB</string>
 <string name="toast_a11y">点击“已安装的应用”（或“已下载的应用”），然后点击“Jarvis 手机控制”并将其开启。</string>

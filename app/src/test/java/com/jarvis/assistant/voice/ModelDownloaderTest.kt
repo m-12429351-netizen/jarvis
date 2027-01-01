@@ -45,6 +45,22 @@ class ModelDownloaderTest {
     }
 
     @Test
+    fun unpackCanSkipUnwantedFilesWhileExtracting() {
+        val archive = tarBz2(
+            "model/encoder.int8.onnx" to "int8",
+            "model/encoder.onnx" to "fp32",
+            "model/tokens.txt" to "t",
+            "model/test_wavs/0.wav" to "wav",
+        )
+        val target = File(tmp.root, "asr_zh")
+        ModelDownloader.unpack(archive, target, ModelDownloader::openTarBz2, setOf("encoder.int8.onnx", "tokens.txt"))
+        assertEquals("int8", target.resolve("encoder.int8.onnx").readText())
+        assertEquals("t", target.resolve("tokens.txt").readText())
+        assertFalse("fp32 file must be skipped", target.resolve("encoder.onnx").exists())
+        assertFalse("sample audio must be skipped", target.resolve("test_wavs").exists())
+    }
+
+    @Test
     fun rejectsPathTraversal() {
         val archive = tarBz2("top/../../evil.txt" to "x")
         val target = File(tmp.root, "kokoro").apply { mkdirs(); resolve("keep.txt").writeText("keep") }

@@ -125,7 +125,11 @@
     <string name="lang_hi_hint">Uses Google speech recognition (needs the Google app; it may use the internet). Wake word still works offline. Replies are spoken in English.</string>
     <string name="lang_en_hint">Offline recognition on your phone. English only.</string>
     <string name="lang_zh">Chinese (Simplified) · system voice</string>
-    <string name="lang_zh_hint">Uses Android Chinese (zh-CN) speech recognition (it may use the internet) and the phone\'s Chinese text-to-speech voice. Replies are in Simplified Chinese. If the phone has no Chinese voice, Jarvis shows an error instead of speaking English.</string>
+    <string name="lang_zh_hint">Uses Android Chinese (zh-CN) speech recognition (it may use the internet) or the downloaded offline Chinese model, and the phone\'s Chinese text-to-speech voice. Replies are in Simplified Chinese. If the phone has no Chinese voice, Jarvis shows an error instead of speaking English.</string>
+    <string name="lang_zh_offline_ready">Offline Chinese recognition is installed on this phone. Commands are understood without the internet.</string>
+    <string name="zh_model_download">Download offline Chinese recognition (about 190 MB)</string>
+    <string name="zh_model_installed">Offline Chinese recognition installed</string>
+    <string name="zh_offline_model_missing">The offline Chinese speech model is not installed. Download it in Settings, or switch to an online mode.</string>
     <string name="zh_recognizer_missing">Chinese (zh-CN) speech recognition is not available on this phone. Install or enable Google speech recognition for Chinese, or choose another language.</string>
     <string name="zh_voice_missing">Chinese text-to-speech is not available on this phone. Install a Chinese voice in Settings > Accessibility > Text-to-speech, or choose another language.</string>
 
@@ -206,6 +210,8 @@
     <string name="item_wake_sub">Offline \"Hey Jarvis\" detector · 17 MB</string>
     <string name="item_speech_title">Speech recognition</string>
     <string name="item_speech_sub">Understands your commands offline · 57 MB</string>
+    <string name="item_speech_zh_title">Chinese speech recognition</string>
+    <string name="item_speech_zh_sub">Understands Chinese commands offline · about 190 MB</string>
     <string name="item_voice_title">Kokoro voice</string>
     <string name="item_voice_sub">Natural on-device voice · 100 MB</string>
     <string name="toast_a11y">Tap \"Installed apps\" (or \"Downloaded apps\"), then \"Jarvis phone control\", and switch it on.</string>

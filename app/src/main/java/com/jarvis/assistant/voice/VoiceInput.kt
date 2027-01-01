@@ -48,6 +48,20 @@ object SpeechModel {
 }
 
 /**
+ * Offline Simplified Chinese speech recognition: streaming zipformer trained on Chinese and English.
+ * The archive (~488 MB) also holds fp32 files; only the int8 files below are unpacked (~190 MB).
+ */
+object SpeechModelZh {
+    const val URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20.tar.bz2"
+    const val ENCODER = "encoder-epoch-99-avg-1.int8.onnx"
+    const val DECODER = "decoder-epoch-99-avg-1.int8.onnx"
+    const val JOINER = "joiner-epoch-99-avg-1.int8.onnx"
+    val KEEP_FILES = setOf(ENCODER, DECODER, JOINER, "tokens.txt")
+    fun dir(context: Context) = File(context.filesDir, "asr_zh")
+    fun isInstalled(context: Context) = KEEP_FILES.all { File(dir(context), it).exists() }
+}
+
+/**
  * Owns the microphone. Listens for the wake word, then transcribes the command from the same
  * audio stream, so nothing is lost between "Hey Jarvis" and what follows. Everything runs on
  * the phone. Callbacks are delivered on the main thread.
@@ -57,6 +71,10 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var spotter: KeywordSpotter? = null
     @Volatile private var recognizer: OnlineRecognizer? = null
+
+    /** Language of the loaded command recognizer: "en" or "zh", or "" when none is loaded. */
+    @Volatile var recognizerLanguage: String = ""
+        private set
     @Volatile private var running = false
     /** Set by [release]; a model load still in progress must not bring the microphone back. */
     @Volatile private var released = false
@@ -156,11 +174,21 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         onBargeIn = null
     }
 
-    /** Loads whichever models are installed. Calls [ready] on the main thread with an error message or null. */
-    fun load(ready: (error: String?) -> Unit) {
+    /**
+     * Loads whichever models are installed for [language] ("en", "hi" or "zh").
+     * Calls [ready] on the main thread with an error message or null.
+     */
+    fun load(language: String = "en", ready: (error: String?) -> Unit) {
         if (released) return
         Thread {
             val errors = mutableListOf<String>()
+            // Only one command recognizer is kept in memory: switching language releases the other model.
+            val wanted = if (language == "zh") "zh" else "en"
+            if (recognizer != null && recognizerLanguage != wanted) {
+                recognizer?.release()
+                recognizer = null
+                recognizerLanguage = ""
+            }
             if (spotter == null && WakeModel.isInstalled(context)) {
                 try {
                     val dir = WakeModel.dir(context)
@@ -187,30 +215,42 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                     errors += "The wake word couldn't start. Try downloading it again in Settings."
                 }
             }
-            if (recognizer == null && SpeechModel.isInstalled(context)) {
+            fun createRecognizer(dir: File, encoder: String, decoder: String, joiner: String) = OnlineRecognizer(
+                config = OnlineRecognizerConfig(
+                    featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
+                    modelConfig = OnlineModelConfig(
+                        transducer = OnlineTransducerModelConfig(
+                            encoder = File(dir, encoder).absolutePath,
+                            decoder = File(dir, decoder).absolutePath,
+                            joiner = File(dir, joiner).absolutePath,
+                        ),
+                        tokens = File(dir, "tokens.txt").absolutePath,
+                        numThreads = 2,
+                    ),
+                    enableEndpoint = true,
+                    endpointConfig = EndpointConfig(
+                        rule1 = EndpointRule(false, 2.4f, 0f),
+                        // A pause of under two seconds is part of the sentence ("open YouTube ... and search for").
+                        rule2 = EndpointRule(true, END_OF_SPEECH_MS / 1000f, 0f),
+                        rule3 = EndpointRule(false, 0f, MAX_COMMAND_MS / 1000f),
+                    ),
+                ),
+            )
+            if (recognizer == null && wanted == "zh" && SpeechModelZh.isInstalled(context)) {
+                try {
+                    val dir = SpeechModelZh.dir(context)
+                    recognizer = createRecognizer(dir, SpeechModelZh.ENCODER, SpeechModelZh.DECODER, SpeechModelZh.JOINER)
+                    recognizerLanguage = "zh"
+                } catch (e: Throwable) {
+                    Log.e(TAG, "Chinese speech model failed to load", e)
+                    errors += "离线中文语音识别无法启动，请重新下载模型。"
+                }
+            }
+            if (recognizer == null && wanted == "en" && SpeechModel.isInstalled(context)) {
                 try {
                     val dir = SpeechModel.dir(context)
-                    recognizer = OnlineRecognizer(
-                        config = OnlineRecognizerConfig(
-                            featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
-                            modelConfig = OnlineModelConfig(
-                                transducer = OnlineTransducerModelConfig(
-                                    encoder = File(dir, "encoder.onnx").absolutePath,
-                                    decoder = File(dir, "decoder.onnx").absolutePath,
-                                    joiner = File(dir, "joiner.onnx").absolutePath,
-                                ),
-                                tokens = File(dir, "tokens.txt").absolutePath,
-                                numThreads = 2,
-                            ),
-                            enableEndpoint = true,
-                            endpointConfig = EndpointConfig(
-                                rule1 = EndpointRule(false, 2.4f, 0f),
-                                // A pause of under two seconds is part of the sentence ("open YouTube ... and search for").
-                                rule2 = EndpointRule(true, END_OF_SPEECH_MS / 1000f, 0f),
-                                rule3 = EndpointRule(false, 0f, MAX_COMMAND_MS / 1000f),
-                            ),
-                        ),
-                    )
+                    recognizer = createRecognizer(dir, "encoder.onnx", "decoder.onnx", "joiner.onnx")
+                    recognizerLanguage = "en"
                 } catch (e: Throwable) {
                     Log.e(TAG, "speech model failed to load", e)
                     errors += "Offline speech recognition couldn't start; using Google's instead."
@@ -220,6 +260,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
                 // Turned off while loading: free what was just loaded and stay quiet.
                 spotter?.release(); spotter = null
                 recognizer?.release(); recognizer = null
+                recognizerLanguage = ""
                 return@Thread
             }
             main.post { if (!released) ready(errors.firstOrNull()) }
@@ -248,6 +289,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         cancelCommand()
         spotter?.release(); spotter = null
         recognizer?.release(); recognizer = null
+        recognizerLanguage = ""
     }
 
     /**
@@ -626,8 +668,27 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
         /** "Stop", "never mind" and the like: the user wants Jarvis to stop, not to do something. */
         fun isStopCommand(text: String): Boolean {
             val t = words(text).joinToString(" ")
+            if (t in ZH_STOP_COMMANDS) return true
             return t in setOf("stop", "stop it", "stop that", "stop talking", "cancel", "cancel that", "never mind", "nevermind",
                 "shut up", "be quiet", "quiet", "enough", "that's enough", "thats enough", "okay stop", "ok stop", "wait", "hold on", "no stop")
+        }
+
+        /** Chinese stop commands, matched as a whole transcript after whitespace and punctuation are removed. */
+        private val ZH_STOP_COMMANDS = setOf(
+            "停", "停止", "停下", "停一下", "停一停", "别说了", "不要说了", "取消", "取消吧", "算了", "暂停", "等一下", "安静",
+        )
+
+        /** How the Chinese recognizer usually spells the English wake word "Jarvis". */
+        private val ZH_WAKE_WORDS = listOf(
+            "贾维斯", "佳维斯", "加维斯", "贾伟斯", "杰维斯", "家维斯", "贾维丝", "扎维斯", "查维斯", "贾为斯",
+        )
+
+        /** Removes a Chinese spelling of "Jarvis" from the front of [text]. */
+        private fun stripChineseWake(text: String): String {
+            for (word in ZH_WAKE_WORDS) {
+                if (text.startsWith(word)) return text.removePrefix(word).trimStart(',', '.', '!', '?', '，', '。', '！', '？', ' ')
+            }
+            return text
         }
         private const val MIN_SPEECH_LEVEL = 0.02f
 
@@ -643,7 +704,7 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
          * "Page Arvis"), so any of the first three words within one letter of "jarvis" counts.
          */
         fun clean(raw: String, wakePhrase: String = ""): String {
-            val words = raw.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val words = stripChineseWake(raw.trim()).split(Regex("\\s+")).filter { it.isNotEmpty() }
             var cut = 0
             if (wakePhrase.isNotEmpty()) {
                 // The pre-roll can start partway through a long wake phrase.

@@ -67,6 +67,16 @@ class CleanTranscriptTest {
     }
 
     @Test
+    fun chineseWakeWordAndStopCommandsAreRecognised() {
+        assertEquals("打开微信", VoiceInput.clean("贾维斯 打开微信"))
+        assertEquals("打开微信", VoiceInput.clean("贾维斯，打开微信"))
+        assertEquals("现在几点了", VoiceInput.clean("佳维斯现在几点了"))
+        assertEquals("打开设置", VoiceInput.clean("打开设置"))
+        listOf("停止", "别说了", "取消", "算了", "停").forEach { assertTrue(it, VoiceInput.isStopCommand(it)) }
+        assertFalse(VoiceInput.isStopCommand("停止播放音乐"))
+    }
+
+    @Test
     fun partsOfJarvissOwnWordsAreEcho() {
         val spoken = VoiceInput.words("I set a stopwatch for ten minutes on WhatsApp.").toSet()
         assertFalse("'stop' is the start of 'stopwatch'", VoiceInput.isBargeIn("I SET A STOP", spoken))

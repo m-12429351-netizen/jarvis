@@ -29,6 +29,7 @@ import com.jarvis.assistant.databinding.ItemCheckBinding
 import com.jarvis.assistant.voice.Kokoro
 import com.jarvis.assistant.voice.ModelDownloader
 import com.jarvis.assistant.voice.SpeechModel
+import com.jarvis.assistant.voice.SpeechModelZh
 import com.jarvis.assistant.voice.WakeModel
 
 /** The things Jarvis needs before it can work, shared by onboarding, home and settings. */
@@ -46,6 +47,7 @@ object Setup {
         BACKGROUND(R.drawable.ic_battery, R.string.item_bg_title, R.string.item_bg_sub, R.string.allow, false),
         WAKE_WORD(R.drawable.ic_wave, R.string.item_wake_title, R.string.item_wake_sub, R.string.download, false),
         SPEECH(R.drawable.ic_mic, R.string.item_speech_title, R.string.item_speech_sub, R.string.download, false),
+        SPEECH_ZH(R.drawable.ic_mic, R.string.item_speech_zh_title, R.string.item_speech_zh_sub, R.string.download, false),
         VOICE(R.drawable.ic_voice, R.string.item_voice_title, R.string.item_voice_sub, R.string.download, false),
     }
 
@@ -60,6 +62,7 @@ object Setup {
         Item.BACKGROUND -> context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
         Item.WAKE_WORD -> WakeModel.isInstalled(context)
         Item.SPEECH -> SpeechModel.isInstalled(context)
+        Item.SPEECH_ZH -> SpeechModelZh.isInstalled(context)
         Item.VOICE -> Kokoro.isInstalled(context)
     }
 
@@ -88,7 +91,7 @@ object Setup {
                     Toast.makeText(activity, R.string.toast_battery, Toast.LENGTH_LONG).show()
                 }
             }
-            Item.WAKE_WORD, Item.SPEECH, Item.VOICE -> Downloads.start(activity.applicationContext, item)
+            Item.WAKE_WORD, Item.SPEECH, Item.SPEECH_ZH, Item.VOICE -> Downloads.start(activity.applicationContext, item)
         }
     }
 
@@ -151,6 +154,7 @@ object Downloads {
                 when (item) {
                     Setup.Item.VOICE -> ModelDownloader.downloadKokoro(context, report)
                     Setup.Item.SPEECH -> ModelDownloader.downloadSpeech(context, report)
+                    Setup.Item.SPEECH_ZH -> ModelDownloader.downloadSpeechZh(context, report)
                     else -> ModelDownloader.downloadWakeWord(context, report)
                 }
                 null

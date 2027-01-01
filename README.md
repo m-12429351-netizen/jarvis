@@ -341,6 +341,15 @@ L1 静默直达整句匹配（打开 Spotify、暂停/播放、下一首/切歌�
 python -m unittest discover -s tests -v
 ```
 
+### 编译 Android 壳（android-oppo）
+
+```bash
+export JAVA_HOME=$HOME/tools/jdk17 ANDROID_HOME=$HOME/tools/sdk ANDROID_SDK_ROOT=$HOME/tools/sdk PATH=$HOME/tools/jdk17/bin:$PATH
+./gradlew -p android-oppo assembleDebug
+```
+
+生成 APK：`android-oppo/build/outputs/apk/debug/jarvis-oppo-shell-debug.apk`。
+
 ### OPPO ColorOS 隐身与双触发设置清单
 
 1. **默认数字助理（长按电源键）**：`设置 → 应用 → 默认应用 → 数字助理应用`，选择 Jarvis（`JarvisVoiceInteractionService`）。
