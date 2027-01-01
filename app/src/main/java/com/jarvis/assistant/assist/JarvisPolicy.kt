@@ -1,9 +1,10 @@
-package com.local.jarvis
+package com.jarvis.assistant.assist
 
 /**
  * Shared action policy for the Android shell.
  * Keep BLOCKED_BUTTONS, SILENT_ACTIONS and the JSON field names in sync with
- * server/jarvis_hub.py.
+ * server/jarvis_hub.py. [com.jarvis.assistant.agent.SensitiveActions] is the richer
+ * in-app confirmation list; this mirror is what the local hub parity test checks.
  */
 object JarvisPolicy {
     /** L3 confirmation line: irreversible button labels (compared case-insensitively). */

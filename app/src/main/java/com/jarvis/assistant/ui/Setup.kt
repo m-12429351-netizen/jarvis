@@ -15,6 +15,7 @@ import android.os.PowerManager
 import android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS
 import android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
 import android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+import android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION
 import android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
 import android.provider.Settings.Secure
 import android.view.LayoutInflater
@@ -43,7 +44,9 @@ object Setup {
         val required: Boolean,
     ) {
         MICROPHONE(R.drawable.ic_mic, R.string.item_mic_title, R.string.item_mic_sub, R.string.allow, true),
+        NOTIFICATIONS(R.drawable.ic_bolt, R.string.item_notif_title, R.string.item_notif_sub, R.string.allow, true),
         PHONE_CONTROL(R.drawable.ic_touch, R.string.item_control_title, R.string.item_control_sub, R.string.enable, true),
+        OVERLAY(R.drawable.ic_bolt, R.string.item_overlay_title, R.string.item_overlay_sub, R.string.allow, false),
         BACKGROUND(R.drawable.ic_battery, R.string.item_bg_title, R.string.item_bg_sub, R.string.allow, false),
         WAKE_WORD(R.drawable.ic_wave, R.string.item_wake_title, R.string.item_wake_sub, R.string.download, false),
         SPEECH(R.drawable.ic_mic, R.string.item_speech_title, R.string.item_speech_sub, R.string.download, false),
@@ -56,9 +59,15 @@ object Setup {
         if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
     }.toTypedArray()
 
+    fun notificationsAllowed(context: Context): Boolean =
+        Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
     fun isDone(context: Context, item: Item): Boolean = when (item) {
         Item.MICROPHONE -> ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        Item.NOTIFICATIONS -> notificationsAllowed(context)
         Item.PHONE_CONTROL -> isAccessibilityEnabled(context)
+        Item.OVERLAY -> android.provider.Settings.canDrawOverlays(context)
         Item.BACKGROUND -> context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
         Item.WAKE_WORD -> WakeModel.isInstalled(context)
         Item.SPEECH -> SpeechModel.isInstalled(context)
@@ -71,6 +80,9 @@ object Setup {
     fun act(activity: Activity, item: Item) {
         when (item) {
             Item.MICROPHONE -> activity.requestPermissions(PERMISSIONS, 1)
+            Item.NOTIFICATIONS -> if (Build.VERSION.SDK_INT >= 33) {
+                activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
+            }
             Item.PHONE_CONTROL -> {
                 Toast.makeText(
                     activity,
@@ -78,6 +90,15 @@ object Setup {
                     Toast.LENGTH_LONG,
                 ).show()
                 activity.startActivity(Intent(ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            Item.OVERLAY -> {
+                Toast.makeText(activity, R.string.toast_overlay, Toast.LENGTH_LONG).show()
+                val direct = Intent(ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}"))
+                if (runCatching { activity.startActivity(direct) }.isFailure) {
+                    runCatching {
+                        activity.startActivity(Intent(ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}")))
+                    }
+                }
             }
             Item.BACKGROUND -> {
                 // Some phones block the direct prompt; fall back to the battery list, then the app's own page.
@@ -129,6 +150,31 @@ object Setup {
                 row.icon.alpha = if (done) 1f else 0.6f
             }
         }
+    }
+}
+
+/**
+ * ColorOS / OPPO keep-alive screens. Jarvis cannot switch these on itself; it opens the right
+ * page and tells the user what to switch on. Falls back to the app's own info page.
+ */
+object ColorOs {
+    private val keepAliveScreens = listOf(
+        ComponentName("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
+        ComponentName("com.oplus.safecenter", "com.oplus.safecenter.startupapp.StartupAppListActivity"),
+        ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+        ComponentName("com.oplus.battery", "com.oplus.battery.opluspowerapp.PowerConsumptionActivity"),
+        ComponentName("com.oplus.phonemanager", "com.oplus.phonemanager.StartupManagerActivity"),
+        ComponentName("com.coloros.phonemanager", "com.coloros.phonemanager.StartupManagerActivity"),
+    )
+
+    /** Opens the ColorOS auto-start / battery screen, or the app info page if none exists on this phone. */
+    fun openKeepAliveSettings(activity: Activity): Boolean {
+        for (screen in keepAliveScreens) {
+            if (runCatching { activity.startActivity(Intent().setComponent(screen)) }.isSuccess) return true
+        }
+        return runCatching {
+            activity.startActivity(Intent(ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}")))
+        }.isSuccess
     }
 }
 

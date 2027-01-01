@@ -27,6 +27,7 @@ import androidx.core.content.ContextCompat
 import com.jarvis.assistant.R
 import com.jarvis.assistant.accessibility.JarvisAccessibilityService
 import com.jarvis.assistant.apps.YouTubeAction
+import com.jarvis.assistant.assist.EdgeFeedback
 import com.jarvis.assistant.Settings
 import com.jarvis.assistant.agent.AgentHost
 import com.jarvis.assistant.agent.PhoneAgent
@@ -91,6 +92,12 @@ class JarvisService : Service() {
     private lateinit var settings: Settings
     private lateinit var speaker: Speaker
     private lateinit var voice: VoiceInput
+    /** 2 dp listening line and short start buzz, merged from the android-oppo shell. */
+    private val edge by lazy { EdgeFeedback(this) }
+    /** A power-button or notification tap arrived while the models were still loading. */
+    @Volatile private var pendingListen = false
+    /** Guards against two model loads running at once (for example service create + power-button ACTION_LISTEN). */
+    private var loadingVoice = false
     /** Fallback when the offline speech model isn't downloaded. */
     private lateinit var google: CommandListener
     /** Set when the phone's recognizer does not support the selected speech language (for example zh-CN). */
@@ -196,6 +203,7 @@ class JarvisService : Service() {
         lastResult = null
         JarvisAccessibilityService.instance?.island?.hide()
         state = State.IDLE
+        edge.hideListeningLine()
         update("Ready")
         resumeListening()
     }
@@ -243,6 +251,7 @@ class JarvisService : Service() {
                 google.cancel()
                 stopSpeaking()
                 state = State.IDLE
+                edge.hideListeningLine()
                 island { it.hide() }
                 update("Cancelled")
                 if (settings.switchedOn) {
@@ -261,7 +270,13 @@ class JarvisService : Service() {
                     update("Say \"${settings.wakePromptPhrase}\"")
                 }
             }
-            ACTION_LISTEN -> if (state == State.IDLE) onWakeWord()
+            ACTION_LISTEN -> if (state == State.IDLE) {
+                if (voice.isLoaded) onWakeWord() else {
+                    // Started by the power button or a notification: listen once the models are ready.
+                    pendingListen = true
+                    resumeListening()
+                }
+            }
             ACTION_TOGGLE_ISLAND -> settings.showIsland = !settings.showIsland // applied by the preference listener
         }
         return START_STICKY
@@ -315,6 +330,7 @@ class JarvisService : Service() {
         running = false
         phase = Phase.OFF
         status = "Offline"
+        edge.hideListeningLine()
         statusListener?.invoke(status)
         JarvisAccessibilityService.instance?.bubble?.refresh()
         cancelled = true
@@ -450,6 +466,8 @@ class JarvisService : Service() {
      */
     private fun listen(promptIfQuiet: Boolean, followUp: Boolean = false, interrupted: Boolean = false) {
         state = State.LISTENING_COMMAND
+        edge.showListeningLine()
+        if (!followUp) edge.vibrate(15)
         update("Listening…")
         speaker.warmUp() // load the voice now, so the reply has no delay
         island { it.listening(if (useOfflineAsr) ({ voice.partialText }) else null, { voice.level }) }
@@ -500,6 +518,7 @@ class JarvisService : Service() {
 
     private fun onHeard(text: String?, followUp: Boolean = false, interrupted: Boolean = false) {
         if (state != State.LISTENING_COMMAND) return
+        edge.hideListeningLine()
         when {
             // A one-word interruption is almost always "stop", "wait" or "no", often half drowned out
             // by Jarvis's voice. Don't act on it; just listen for what comes next.
@@ -1108,10 +1127,18 @@ class JarvisService : Service() {
 
     /** Goes back to waiting for "Hey Jarvis" (loading any models downloaded since). */
     private fun resumeListening() {
-        if (destroyed || !settings.switchedOn || state != State.IDLE) return
+        if (destroyed || !settings.switchedOn || state != State.IDLE || loadingVoice) return
+        loadingVoice = true
+        edge.hideListeningLine()
         voice.echoCancellation = settings.interruptByTalking
         voice.load(settings.speechLanguage) { error ->
+            loadingVoice = false
             if (destroyed || state != State.IDLE) return@load
+            if (pendingListen) {
+                pendingListen = false
+                onWakeWord()
+                return@load
+            }
             voice.wakeEnabled = settings.wakeWordEnabled
             when {
                 error != null -> update(error)
@@ -1339,7 +1366,13 @@ class JarvisService : Service() {
             }
             Settings(context).switchedOn = true
             val intent = Intent(context, JarvisService::class.java).setAction(action).putExtra(EXTRA_TASK, task)
-            ContextCompat.startForegroundService(context, intent)
+            // A running foreground service can take a plain startService from the background; a cold start must go
+            // through startForegroundService, which some phones refuse while Jarvis is not in front.
+            if (running) {
+                runCatching { context.startService(intent) }.onFailure { Log.w(TAG, "could not reach the running service", it); return false }
+            } else {
+                runCatching { ContextCompat.startForegroundService(context, intent) }.onFailure { Log.w(TAG, "could not start the service", it); return false }
+            }
             return true
         }
 

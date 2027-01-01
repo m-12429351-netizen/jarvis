@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">Jarvis</string>
-    <string name="accessibility_service_label">Jarvis 手机控制</string>
-    <string name="accessibility_service_description">允许 Jarvis 读取屏幕控件文字并代你点击。点击发送、支付、删除等高风险按钮前会先语音确认。</string>
-    <string name="wake_channel_name">Jarvis 语音唤醒</string>
-    <string name="wake_channel_description">后台监听唤醒词 Jarvis</string>
-</resources>

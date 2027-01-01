@@ -1,4 +1,4 @@
-package com.local.jarvis
+package com.jarvis.assistant.assist
 
 import android.content.Intent
 import android.os.Bundle
@@ -7,29 +7,19 @@ import android.service.voice.VoiceInteractionSession
 import android.service.voice.VoiceInteractionSessionService
 import android.speech.RecognitionService
 import android.speech.SpeechRecognizer
+import com.jarvis.assistant.service.JarvisService
+import com.jarvis.assistant.ui.MainActivity
 
 /**
- * Default digital assistant on ColorOS (long-press power button).
- * The system binds this service; the session calls [startPowerButtonFlow].
+ * Default digital assistant on ColorOS (long-press power button), merged from the
+ * android-oppo shell into the main app. The system binds this service; its session
+ * starts the same long-running [JarvisService] that "Jarvis" wake word uses, so both
+ * triggers share the real local wake engine, permissions and conversation state.
  */
 class JarvisVoiceInteractionService : VoiceInteractionService() {
-    private lateinit var feedback: EdgeFeedback
-
-    override fun onCreate() {
-        super.onCreate()
-        feedback = EdgeFeedback(this)
-        instance = this
-    }
-
     override fun onReady() {
         super.onReady()
-        if (!::feedback.isInitialized) feedback = EdgeFeedback(this)
-    }
-
-    /** Starts one listening session with trigger = "power_button". */
-    fun startPowerButtonFlow() {
-        if (!::feedback.isInitialized) feedback = EdgeFeedback(this)
-        JarvisCommandFlow.listen(this, "power_button", feedback)
+        instance = this
     }
 
     override fun onDestroy() {
@@ -38,6 +28,8 @@ class JarvisVoiceInteractionService : VoiceInteractionService() {
     }
 
     companion object {
+        const val TRIGGER = "power_button"
+
         @Volatile
         var instance: JarvisVoiceInteractionService? = null
     }
@@ -52,19 +44,25 @@ class JarvisVoiceInteractionSession(private val host: VoiceInteractionSessionSer
 
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
-        val service = JarvisVoiceInteractionService.instance
-        if (service != null) {
-            service.startPowerButtonFlow()
+        val started = runCatching { JarvisService.start(host, JarvisService.ACTION_LISTEN) }.getOrDefault(false)
+        if (started) {
+            EdgeFeedback(host).vibrate(15)
         } else {
-            JarvisCommandFlow.listen(host, "power_button", EdgeFeedback(host))
+            // No microphone permission yet: open Jarvis so the onboarding can ask for it.
+            runCatching {
+                host.startActivity(
+                    Intent(host, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
         }
+        hide()
     }
 }
 
 /**
  * Placeholder recognition service referenced by res/xml/voice_interaction_service.xml.
- * The shell uses Android's SpeechRecognizer directly; this reports "not available"
- * instead of pretending to recognise audio.
+ * The app recognises commands with its own local sherpa-onnx models and the system
+ * SpeechRecognizer; this reports "not available" instead of pretending to recognise audio.
  */
 class JarvisRecognitionService : RecognitionService() {
     override fun onStartListening(intent: Intent, callback: Callback) {

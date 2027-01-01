@@ -24,7 +24,7 @@ class OnboardingActivity : AppCompatActivity() {
 
     private val DOWNLOADS = listOf(Setup.Item.WAKE_WORD, Setup.Item.SPEECH, Setup.Item.VOICE)
 
-    private enum class Step { WELCOME, MICROPHONE, PHONE_CONTROL, BACKGROUND, DOWNLOADS, MODEL, DONE }
+    private enum class Step { WELCOME, MICROPHONE, NOTIFICATIONS, PHONE_CONTROL, OVERLAY, BACKGROUND, KEEP_ALIVE, DOWNLOADS, MODEL, DONE }
 
     private lateinit var ui: ActivityOnboardingBinding
     private lateinit var settings: Settings
@@ -70,10 +70,13 @@ class OnboardingActivity : AppCompatActivity() {
 
     private fun isDone(s: Step): Boolean = when (s) {
         Step.MICROPHONE -> Setup.isDone(this, Setup.Item.MICROPHONE)
+        Step.NOTIFICATIONS -> Setup.isDone(this, Setup.Item.NOTIFICATIONS)
         Step.PHONE_CONTROL -> Setup.isDone(this, Setup.Item.PHONE_CONTROL)
+        Step.OVERLAY -> Setup.isDone(this, Setup.Item.OVERLAY)
         Step.BACKGROUND -> Setup.isDone(this, Setup.Item.BACKGROUND)
         Step.DOWNLOADS -> DOWNLOADS.all { Setup.isDone(this, it) }
         Step.MODEL -> settings.primary() != null
+        // ColorOS auto-start cannot be detected reliably; the user confirms it manually.
         else -> false
     }
 
@@ -99,9 +102,20 @@ class OnboardingActivity : AppCompatActivity() {
                 // Ask straight away; Android shows its own permission prompt.
                 if (!done && askedFor.add(step)) requestPermissions(Setup.PERMISSIONS, 1)
             }
+            Step.NOTIFICATIONS -> {
+                show(R.drawable.ic_bolt, R.string.ob_notif_title, getString(R.string.ob_notif_body),
+                    if (done) R.string.continue_ else R.string.allow_notifications)
+                if (!done && Build.VERSION.SDK_INT >= 33 && askedFor.add(step)) {
+                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 2)
+                }
+            }
             Step.PHONE_CONTROL -> {
                 show(R.drawable.ic_touch, R.string.ob_control_title, getString(R.string.ob_control_body),
                     if (done) R.string.continue_ else R.string.open_settings)
+                addNote(getString(R.string.ob_assistant_note))
+                addButton(getString(R.string.open_assistant_settings)) {
+                    runCatching { startActivity(Intent("android.settings.VOICE_INPUT_SETTINGS")) }
+                }
                 if (!done && Build.VERSION.SDK_INT >= 33) {
                     addNote(getString(R.string.ob_control_note))
                     addButton(getString(R.string.open_app_info)) {
@@ -109,8 +123,20 @@ class OnboardingActivity : AppCompatActivity() {
                     }
                 }
             }
+            Step.OVERLAY -> {
+                show(R.drawable.ic_bolt, R.string.ob_overlay_title, getString(R.string.ob_overlay_body),
+                    if (done) R.string.continue_ else R.string.open_settings)
+                addNote(getString(R.string.ob_overlay_note))
+            }
             Step.BACKGROUND -> show(R.drawable.ic_battery, R.string.ob_bg_title, getString(R.string.ob_bg_body),
                 when { done -> R.string.continue_; step in attempted -> R.string.continue_anyway; else -> R.string.allow })
+            Step.KEEP_ALIVE -> {
+                show(R.drawable.ic_battery, R.string.ob_keepalive_title, getString(R.string.ob_keepalive_body), R.string.continue_)
+                addButton(getString(R.string.open_keepalive_settings)) { ColorOs.openKeepAliveSettings(this) }
+                addButton(getString(R.string.open_app_info)) {
+                    startActivity(Intent(ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                }
+            }
             Step.DOWNLOADS -> {
                 val downloading = Downloads.progress.isNotEmpty()
                 show(R.drawable.ic_voice, R.string.ob_dl_title, getString(R.string.ob_dl_body),
@@ -128,7 +154,7 @@ class OnboardingActivity : AppCompatActivity() {
 
         // Tick a step off as soon as the user comes back having done it.
         autoAdvance?.let { ui.root.removeCallbacks(it) }
-        if (done && step in setOf(Step.MICROPHONE, Step.PHONE_CONTROL, Step.BACKGROUND, Step.DOWNLOADS)) {
+        if (done && step in setOf(Step.MICROPHONE, Step.NOTIFICATIONS, Step.PHONE_CONTROL, Step.OVERLAY, Step.BACKGROUND, Step.DOWNLOADS)) {
             autoAdvance = Runnable { next() }.also { ui.root.postDelayed(it, 900) }
         }
     }
@@ -162,13 +188,16 @@ class OnboardingActivity : AppCompatActivity() {
     private fun primaryAction() {
         // Optional steps can't trap the user: after one attempt the button moves on.
         if (step == Step.BACKGROUND && step in attempted && !isDone(step)) { next(); return }
+        if (step == Step.KEEP_ALIVE) { next(); return }
         if (isDone(step) || step == Step.WELCOME) {
             if (step == Step.DONE) finishOnboarding(activate = true) else next()
             return
         }
         when (step) {
             Step.MICROPHONE -> Setup.act(this, Setup.Item.MICROPHONE)
+            Step.NOTIFICATIONS -> Setup.act(this, Setup.Item.NOTIFICATIONS)
             Step.PHONE_CONTROL -> Setup.act(this, Setup.Item.PHONE_CONTROL)
+            Step.OVERLAY -> Setup.act(this, Setup.Item.OVERLAY)
             Step.BACKGROUND -> { attempted += step; Setup.act(this, Setup.Item.BACKGROUND) }
             Step.DOWNLOADS -> {
                 if (Downloads.progress.isNotEmpty()) { next(); return }
@@ -188,7 +217,11 @@ class OnboardingActivity : AppCompatActivity() {
 
     private fun finishOnboarding(activate: Boolean) {
         settings.onboarded = true
-        if (activate) JarvisService.start(this)
+        if (activate) {
+            // Stay on after a reboot unless the user turns Jarvis off.
+            settings.startOnBoot = true
+            JarvisService.start(this)
+        }
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK))
         finish()
     }

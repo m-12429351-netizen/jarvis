@@ -168,6 +168,8 @@ class VoiceInput(private val context: Context, private val onWake: () -> Unit) {
     /** Whether the microphone is open. */
     val isListening get() = running
     val hasWakeWord get() = spotter != null
+    /** True once the wake model or a command model has finished loading. */
+    val isLoaded get() = spotter != null || recognizer != null
 
     /**
      * Keep listening while Jarvis says [spoken], so the user can interrupt by talking (or by saying

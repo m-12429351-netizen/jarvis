@@ -1,4 +1,4 @@
-package com.local.jarvis
+package com.jarvis.assistant.assist
 
 import android.content.Context
 import android.graphics.Color
@@ -7,14 +7,16 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 
 /**
- * Haptic feedback and the 2 dp listening line.
- * The line is not focusable, not touchable and is removed as soon as listening ends.
- * No floating button, no Toast and no dialog.
+ * Haptic feedback and the 2 dp listening line, merged from the OPPO shell.
+ * The line is an application overlay (needs the "display over other apps" permission),
+ * is not focusable and not touchable, and is removed as soon as listening ends.
+ * Without the permission it quietly does nothing.
  */
 class EdgeFeedback(private val context: Context) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -37,6 +39,7 @@ class EdgeFeedback(private val context: Context) {
 
     fun showListeningLine() {
         if (lineView != null) return
+        if (!Settings.canDrawOverlays(context)) return
         val heightPx = (2f * context.resources.displayMetrics.density).toInt().coerceAtLeast(2)
         val view = View(context).apply {
             setBackgroundColor(Color.argb(185, 86, 198, 255))

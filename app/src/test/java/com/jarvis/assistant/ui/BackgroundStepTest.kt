@@ -33,6 +33,7 @@ class BackgroundStepTest {
         ctx.getSharedPreferences("jarvis", Context.MODE_PRIVATE).edit().clear().commit()
         // Pretend the earlier steps were done so the walkthrough moves past them.
         shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     @Test
@@ -49,8 +50,10 @@ class BackgroundStepTest {
                 val title = a.findViewById<TextView>(R.id.stepTitle)
                 primary.performClick() // welcome
                 ShadowLooper.idleMainLooper()
-                // Microphone is granted, so it auto-advances; phone control isn't, so skip it.
+                // Microphone and notifications are granted, so they auto-advance; phone control and overlay aren't, so skip them.
                 shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+                a.findViewById<View>(R.id.skipButton).performClick()
+                assertEquals("Show the listening line", title.text)
                 a.findViewById<View>(R.id.skipButton).performClick()
                 assertEquals("Stay awake for you", title.text)
 
@@ -65,6 +68,8 @@ class BackgroundStepTest {
                 val primary = a.findViewById<TextView>(R.id.primaryButton)
                 assertEquals("Continue anyway", primary.text.toString())
                 primary.performClick()
+                assertEquals("Keep Jarvis alive on ColorOS", a.findViewById<TextView>(R.id.stepTitle).text)
+                primary.performClick() // ColorOS keep-alive is manual: continue
                 assertEquals("Ears and a voice", a.findViewById<TextView>(R.id.stepTitle).text)
             }
         }

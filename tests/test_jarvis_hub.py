@@ -258,12 +258,12 @@ class AndroidParityTests(unittest.TestCase):
         return set(re.findall(r'"([^"]+)"', match.group(1)))
 
     def test_kotlin_policy_matches_python_exactly(self):
-        policy = (ROOT / "android-oppo/src/main/java/com/local/jarvis/JarvisPolicy.kt").read_text(encoding="utf-8")
+        policy = (ROOT / "app/src/main/java/com/jarvis/assistant/assist/JarvisPolicy.kt").read_text(encoding="utf-8")
         self.assertEqual(self._kotlin_set(policy, "BLOCKED_BUTTONS"), BLOCKED_BUTTONS)
         self.assertEqual(self._kotlin_set(policy, "SILENT_ACTIONS"), SILENT_ACTIONS)
 
-    def test_android_manifest_and_resources_declare_required_entries(self):
-        base = ROOT / "android-oppo/src/main"
+    def test_app_manifest_and_resources_declare_merged_shell_entries(self):
+        base = ROOT / "app/src/main"
         manifest = (base / "AndroidManifest.xml").read_text(encoding="utf-8")
         for needle in (
             'android.permission.BIND_ACCESSIBILITY_SERVICE',
@@ -275,10 +275,11 @@ class AndroidParityTests(unittest.TestCase):
             'android.permission.FOREGROUND_SERVICE',
             'android.permission.FOREGROUND_SERVICE_MICROPHONE',
             'android:foregroundServiceType="microphone"',
-            'JarvisAccessibilityService',
-            'JarvisVoiceInteractionService',
-            'JarvisVoiceInteractionSessionService',
-            'JarvisWakeWordService',
+            '.accessibility.JarvisAccessibilityService',
+            '.service.JarvisService',
+            '.assist.JarvisVoiceInteractionService',
+            '.assist.JarvisVoiceInteractionSessionService',
+            '.assist.JarvisRecognitionService',
             '@xml/accessibility_service_config',
             '@xml/voice_interaction_service',
         ):
@@ -287,20 +288,18 @@ class AndroidParityTests(unittest.TestCase):
         accessibility = (base / "res/xml/accessibility_service_config.xml").read_text(encoding="utf-8")
         self.assertIn("android:canRetrieveWindowContent=\"true\"", accessibility)
         voice = (base / "res/xml/voice_interaction_service.xml").read_text(encoding="utf-8")
-        self.assertIn("com.local.jarvis.JarvisVoiceInteractionSessionService", voice)
+        self.assertIn("com.jarvis.assistant.assist.JarvisVoiceInteractionSessionService", voice)
 
-    def test_kotlin_services_use_shared_scheduler_and_trigger_names(self):
-        java = ROOT / "android-oppo/src/main/java/com/local/jarvis"
-        flow = (java / "JarvisCommandFlow.kt").read_text(encoding="utf-8")
-        self.assertIn("JarvisSessionScheduler.begin", flow)
-        wake = (java / "JarvisWakeWordService.kt").read_text(encoding="utf-8")
-        self.assertIn('"wake_word"', wake)
-        voice = (java / "JarvisVoiceInteractionService.kt").read_text(encoding="utf-8")
+    def test_both_triggers_use_the_real_local_wake_engine(self):
+        assist = ROOT / "app/src/main/java/com/jarvis/assistant/assist/JarvisVoiceInteractionService.kt"
+        voice = assist.read_text(encoding="utf-8")
         self.assertIn('"power_button"', voice)
-        client = (java / "JarvisCommandClient.kt").read_text(encoding="utf-8")
-        for field in ("text", "source", "trigger", "target_button", "needs_confirm", "haptic_ms", "reply", "actions"):
-            with self.subTest(field=field):
-                self.assertIn(field, client)
+        self.assertIn("JarvisService.start(host, JarvisService.ACTION_LISTEN)", voice)
+        wake = (ROOT / "app/src/main/java/com/jarvis/assistant/voice/VoiceInput.kt").read_text(encoding="utf-8")
+        self.assertIn("KeywordSpotter", wake)
+        self.assertIn("WakeModel.KEYWORDS", wake)
+        self.assertIn("@JARVIS", wake)
+        self.assertNotIn("UnavailableWakeWordEngine", wake)
 
 
 if __name__ == "__main__":

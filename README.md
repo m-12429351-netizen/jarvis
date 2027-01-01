@@ -313,9 +313,9 @@ The voice and speech models aren't included in this repository. The app download
 
 *Jarvis is an independent project. It is not affiliated with or endorsed by Marvel, Disney, Anthropic, OpenAI or Google.*
 
-## Jarvis 本地 + OPPO 无感助手（`server/` 与 `android-oppo/`）
+## Jarvis 本地 + OPPO 无感助手（`server/` 与 `app/`）
 
-本地命令服务 `server/jarvis_hub.py`（Python 3.10+，只用标准库）和 OPPO ColorOS 轻量安卓壳核心源码 `android-oppo/`。
+本地命令服务 `server/jarvis_hub.py`（Python 3.10+，只用标准库）。原来的 `android-oppo/` 壳能力已合并进主 `app/` 模块：长按电源键的数字助理服务、无障碍服务、2dp 聆听细线、震动反馈和 L3 策略镜像都在同一个 APK 里。
 
 ### 启动命令
 
@@ -333,7 +333,7 @@ python3 server/jarvis_hub.py
 请求：`POST /command`，JSON 字段 `text`、`source`（`phone` / `desktop`）、`trigger`（`wake_word` / `power_button` / `cli`，缺省为 `phone`）、`target_button`。
 返回：`ok`、`needs_confirm`、`silent`、`haptic_ms`、`reply`、`actions`。
 
-L1 静默直达整句匹配（打开 Spotify、暂停/播放、下一首/切歌、上一首、静音/取消静音、音量调到 0–100），成功时 `silent: true`、`reply: ""`、`haptic_ms: 30`。L3 危险按钮（发送 / send / 支付 / pay / 付款 / 转账 / 删除 / delete / 移除 / 清空 / 注销 / 提交订单）在点击前拦截，返回 `needs_confirm: true`、`haptic_ms: 60`。完整规则见 `server/jarvis_hub.py` 和 `android-oppo/src/main/java/com/local/jarvis/JarvisPolicy.kt`。
+L1 静默直达整句匹配（打开 Spotify、暂停/播放、下一首/切歌、上一首、静音/取消静音、音量调到 0–100），成功时 `silent: true`、`reply: ""`、`haptic_ms: 30`。L3 危险按钮（发送 / send / 支付 / pay / 付款 / 转账 / 删除 / delete / 移除 / 清空 / 注销 / 提交订单）在点击前拦截，返回 `needs_confirm: true`、`haptic_ms: 60`。完整规则见 `server/jarvis_hub.py` 和 `app/src/main/java/com/jarvis/assistant/assist/JarvisPolicy.kt`。
 
 ### 测试
 
@@ -341,23 +341,27 @@ L1 静默直达整句匹配（打开 Spotify、暂停/播放、下一首/切歌�
 python -m unittest discover -s tests -v
 ```
 
-### 编译 Android 壳（android-oppo）
+### 编译单一 APK（主 app 模块）
 
 ```bash
 export JAVA_HOME=$HOME/tools/jdk17 ANDROID_HOME=$HOME/tools/sdk ANDROID_SDK_ROOT=$HOME/tools/sdk PATH=$HOME/tools/jdk17/bin:$PATH
-./gradlew -p android-oppo assembleDebug
+./gradlew assembleDebug
 ```
 
-生成 APK：`android-oppo/build/outputs/apk/debug/jarvis-oppo-shell-debug.apk`。
+生成 APK：`app/build/outputs/apk/debug/`（含按 ABI 拆分和 universal APK）。
 
 ### OPPO ColorOS 隐身与双触发设置清单
 
-1. **默认数字助理（长按电源键）**：`设置 → 应用 → 默认应用 → 数字助理应用`，选择 Jarvis（`JarvisVoiceInteractionService`）。
-2. **麦克风权限**：在 `设置 → 应用 → Jarvis → 权限` 允许 `RECORD_AUDIO`（Android 13+ 同时允许通知，用于前台服务）。
-3. **悬浮细线权限**：允许 `SYSTEM_ALERT_WINDOW`（显示应用上层），否则收音时顶部 2dp 细线不会出现。
-4. **无障碍服务**：开启 Jarvis 无障碍服务，并允许后台运行时保持开启；掉线时触发会双短震并打开无障碍设置页。
-5. **静默通知通道**：`设置 → 通知与状态栏 → Jarvis → 语音唤醒通道` 设为静默，关闭状态栏图标、锁屏显示和桌面角标。
-6. **后台保活**：开启自启动、允许后台高耗电，并在多任务界面给 Jarvis 卡片加锁。
+首次启动的引导会依次请求：麦克风、通知、无障碍、悬浮窗、电池优化，并打开 ColorOS 自启动/后台保活说明页。
+
+1. **默认数字助理（长按电源键）**：在引导的“无障碍”步骤点“打开数字助理设置”，选择 Jarvis（`com.jarvis.assistant.assist.JarvisVoiceInteractionService`）；或到 `设置 → 应用 → 默认应用 → 数字助理应用`。
+2. **麦克风权限**：允许 `RECORD_AUDIO`。
+3. **通知权限**：Android 13+ 允许 `POST_NOTIFICATIONS`，保持后台监听前台服务运行。
+4. **悬浮细线权限**：允许 `SYSTEM_ALERT_WINDOW`（显示应用上层），否则收音时顶部 2dp 细线不会出现，其他功能不受影响。
+5. **无障碍服务**：开启“Jarvis 手机控制”，并允许后台运行时保持开启。
+6. **电池优化**：允许 Jarvis 在后台运行（不受限制）。
+7. **ColorOS 保活**：在 ColorOS 自启动设置中开启 Jarvis 自启动、允许后台活动/后台高耗电，并在多任务界面给 Jarvis 卡片加锁。
+8. **唤醒引擎**：本地 Sherpa-ONNX 唤醒词模型（`WakeModel`，含 `@JARVIS` 和 `@HEY_JARVIS`）由 `JarvisService` 前台服务持续监听；长按电源键走同一个 `JarvisService`，两者共用一套权限和会话状态。
 7. **语音唤醒**：`JarvisWakeWordService` 是 `foregroundServiceType="microphone"` 的前台服务；当前默认 `UnavailableWakeWordEngine` 不监听，需要接入真实本地唤醒引擎（如 Sherpa-ONNX 或 Porcupine）。
 8. **防重入**：长按电源键和语音唤醒都经过 `JarvisSessionScheduler` 的原子锁，同一个会话不会被重复触发。
 
